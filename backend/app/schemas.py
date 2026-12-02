@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class OtpRequest(BaseModel):
@@ -30,12 +30,22 @@ class AnswerIn(BaseModel):
     answer: str
 
 
+AGE_TOO_YOUNG = "You must be 18 or older to sign up. பதிவு செய்ய 18 வயது நிரம்பியிருக்க வேண்டும்."
+
+
 class OnboardingIn(BaseModel):
     name: str
     district_id: str
     education: str
     gender: str
-    age: int = Field(ge=16, le=60)
+    age: int = Field(le=60)
+
+    @field_validator("age")
+    @classmethod
+    def at_least_18(cls, value: int) -> int:
+        if value < 18:
+            raise ValueError(AGE_TOO_YOUNG)
+        return value
     years_experience: int = Field(ge=0, le=40)
     expected_wage: int = Field(ge=0, le=200000)
     shift: str

@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const STEPS = ["you", "skills", "place", "questions", "consent"] as const;
+const AGE_TOO_YOUNG = "You must be 18 or older to sign up. பதிவு செய்ய 18 வயது நிரம்பியிருக்க வேண்டும்.";
 
 export default function OnboardingPage() {
   const { t, lang, meta } = useApp();
@@ -89,7 +90,17 @@ export default function OnboardingPage() {
     for (const code of result.codes) setSkill(code.code, code.level);
   }
 
+  function tooYoung() {
+    if (form.age >= 18) return false;
+    setError(AGE_TOO_YOUNG);
+    return true;
+  }
+
   async function save() {
+    if (tooYoung()) {
+      setStep(0);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -309,7 +320,14 @@ export default function OnboardingPage() {
             </Button>
           ) : null}
           {step < 4 ? (
-            <Button type="button" onClick={() => setStep((value) => value + 1)}>
+            <Button
+              type="button"
+              onClick={() => {
+                if (step === 0 && tooYoung()) return;
+                setError("");
+                setStep((value) => value + 1);
+              }}
+            >
               {t("next")}
             </Button>
           ) : (
