@@ -11,10 +11,9 @@ import time
 from sqlalchemy import func, select
 
 from app.config import FRESHER_MIN_SHARE
-from app.db import SessionLocal, engine
-from app.models import Job, SeekerProfile
+from app.db import SessionLocal
+from app.models import Job
 from app.scoring.allocate import allocate_rings
-from app.scoring.geo import distance_method
 from app.services.matching_service import build_population_edges
 from app.services.simulation import _snapshot, simulate_four_weeks
 
@@ -58,8 +57,8 @@ def sandbox_numbers(db) -> dict:
         },
         "allocator_seconds": round(allocator_seconds, 3),
         "solver": "ortools",
-        "distance": distance_method(engine.dialect.name),
-        "database": engine.dialect.name,
+        "distance": "haversine",
+        "database": "sqlite",
         "disclaimer": report["disclaimer"],
     }
 

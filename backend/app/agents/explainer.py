@@ -158,6 +158,17 @@ def profile_reasons(seeker: dict, skills: list[dict], answers: list[dict]) -> di
 def trust_reasons(employer: dict) -> list[dict]:
     verification = employer.get("verification") or {}
     bits: list[tuple[float, dict]] = []
+    if verification.get("label"):
+        bits.append(
+            (
+                1.6,
+                _reason(
+                    "trust_tier",
+                    f"{verification['label']}. We verify trust, not tax.",
+                    f"{verification['label']}. வரியை அல்ல, நம்பிக்கையைச் சரிபார்க்கிறோம்.",
+                ),
+            )
+        )
     checks = [
         ("aadhaar_ekyc", "Aadhaar e-KYC", "ஆதார் இ-கேஒய்சி", 2.0),
         ("gst", "GST", "ஜிஎஸ்டி", 2.0),

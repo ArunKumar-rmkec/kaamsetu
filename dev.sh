@@ -14,7 +14,18 @@ if [[ "${1:-}" == "test" ]]; then
   exit 0
 fi
 
-if [[ ! -f data/kaamsetu.sqlite || "${1:-}" == "--reset" ]]; then
+# Local demo only. A hosted database leaves this unset unless the desk button is wanted.
+export KAAMSETU_ALLOW_DEMO_RESET=1
+
+if [[ "${1:-}" == "reset" ]]; then
+  .venv/bin/python -m app.seed --reset
+  exit 0
+fi
+
+# --reset rebuilds the demo database, then starts. `reset` only rebuilds it.
+if [[ "${1:-}" == "--reset" ]]; then
+  .venv/bin/python -m app.seed --reset
+elif [[ ! -f data/kaamsetu.sqlite ]]; then
   .venv/bin/python -m app.seed --reset
 fi
 

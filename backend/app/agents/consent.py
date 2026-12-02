@@ -88,6 +88,8 @@ def seeker_card(match: Match, job: Job, employer: EmployerProfile) -> dict:
         "ring": match.ring,
         "ring_label": f"Ring {match.ring}" if match.ring else "",
         "first_job": bool(match.first_time),
+        "tier": employer.tier,
+        "tier_label": _shop_tier(employer.tier),
         "fits": {
             "skill": match.skill_fit,
             "environment": match.env_fit,
@@ -99,6 +101,12 @@ def seeker_card(match: Match, job: Job, employer: EmployerProfile) -> dict:
         "reasons": _load(match.reasons_json),
         "identity_shared": match.status in REVEALED,
     }
+
+
+def _shop_tier(tier: int | None) -> str:
+    from app.services.tier_service import label_for
+
+    return label_for(tier)
 
 
 def _age_band(age: int) -> str:

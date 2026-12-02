@@ -139,7 +139,7 @@ export function TrialDesk({ role }: { role: "seeker" | "employer" }) {
                     Check in today
                   </Button>
                   <Button disabled={busy === row.id} onClick={() => act(row.id, "advance")}>
-                    {t("advanceTrial")}
+                    TEST MODE · advance trial day
                   </Button>
                   <Button variant="clay" disabled={busy === row.id} onClick={() => act(row.id, "no-show", { by: role })}>
                     No-show

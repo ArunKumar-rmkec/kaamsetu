@@ -148,11 +148,15 @@ def employer_payload(user: User, profile: EmployerProfile, jobs: list[Job]) -> d
         "trust_reasons": trust_reasons(view),
         "verification": verification,
         "verification_label": "SIMULATED",
-        "jobs": [job_brief(job) for job in jobs],
+        "tier": profile.tier,
+        "tier_label": _tier_label(profile.tier),
+        "trust_notice": "We verify trust, not tax. Data is used only for matching, never for enforcement.",
+        "jobs": [job_brief(job, tier=profile.tier) for job in jobs],
     }
 
 
-def job_brief(job: Job) -> dict:
+def job_brief(job: Job, tier: int | None = None) -> dict:
+    shown = tier if tier is not None else getattr(getattr(job, "employer", None), "tier", None)
     return {
         "id": job.id,
         "title": job.title,
@@ -186,12 +190,20 @@ def job_brief(job: Job) -> dict:
         "verification_source": job.verification_source,
         "verification_report": load_json(job.verification_report_json, {}),
         "status": job.status,
+        "tier": shown,
+        "tier_label": _tier_label(shown),
         "skills": [
             {"code": item.code, "min_level": item.min_level, "required": item.required} for item in job.skills
         ]
         if job.skills
         else [],
     }
+
+
+def _tier_label(tier: int | None) -> str:
+    from app.services.tier_service import label_for
+
+    return label_for(tier)
 
 
 def owned_match(db: Session, user: User, match_id: int) -> tuple[Match, Job]:

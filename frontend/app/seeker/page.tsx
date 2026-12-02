@@ -109,6 +109,7 @@ export default function SeekerMatches() {
                 <Users className="h-3.5 w-3.5" />
                 {match.team_size}
               </span>
+              {match.tier_label ? <span className="rounded-full bg-ink/5 px-2 py-1">{match.tier_label}</span> : null}
               {match.will_train ? <span className="rounded-full bg-green/10 px-2 py-1 text-green">{t("train")}</span> : null}
               {match.lodging_provided ? <span className="rounded-full bg-paper px-2 py-1">{t("lodging")}</span> : null}
             </div>

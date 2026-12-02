@@ -14,9 +14,16 @@ chmod +x dev.sh
 - Web: http://127.0.0.1:4317
 - API: http://127.0.0.1:8421/api/health
 
-`./dev.sh test` runs the scoring and allocation tests. `./dev.sh --reset` rebuilds the synthetic district. Docker is optional (`docker compose up`); the script above is the path this project is run with.
+```bash
+./dev.sh test          # pytest
+./dev.sh reset         # rebuild the SIMULATED seed and exit
+./dev.sh --reset       # rebuild the seed, then start
+docker compose up      # same app in containers, still SQLite
+```
 
-Python 3.12 and Node 22 are enough. The first run creates a virtualenv, installs dependencies, and seeds about 200 seekers and 60 jobs.
+Ports: web **4317**, API **8421**. Python 3.12 and Node 22. The first `./dev.sh` creates a virtualenv, installs dependencies, and seeds about 200 seekers and 60 jobs when `backend/data/kaamsetu.sqlite` is missing.
+
+Settings, the mock OTP, and the reset flag are listed in `docs/ADMIN_SETTINGS.md`. The running stack is SQLite, haversine, and OR-Tools. Postgres/PostGIS is a pilot design and is not built.
 
 ## Sign in
 

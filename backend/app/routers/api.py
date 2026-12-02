@@ -29,6 +29,7 @@ from app.deps import (
     seeker_profile,
 )
 from app.models import (
+    Anchor,
     AssessmentAnswer,
     Checkin,
     EmployerProfile,
@@ -42,6 +43,7 @@ from app.models import (
     SimulationReport,
     Trial,
     User,
+    Vouch,
 )
 from app.schemas import (
     ChatIn,
@@ -53,14 +55,27 @@ from app.schemas import (
     OtpRequest,
     OtpVerify,
     RadiusIn,
+    TierIn,
     TrialCancelIn,
     TrialFundIn,
     TrialNoShowIn,
     TrialRateIn,
     VerifyIn,
 )
-from app.scoring.geo import distance_method, has_pin
+from app.config import ALLOW_DEMO_RESET
+from app.scoring.geo import has_pin
 from app.scoring.trust import apply_listing, trust_score
+from app.services.tier_service import (
+    NOTICE,
+    SIMULATED,
+    TierError,
+    apply_tier,
+    check_posting,
+    label_for,
+    record_vouch,
+    revoke_vouch,
+    shape_ok,
+)
 from app.services.feedback_service import (
     advance_day,
     advance_week,
@@ -111,8 +126,6 @@ def health():
         seekers = session.scalar(select(func.count()).select_from(SeekerProfile)) or 0
         jobs = session.scalar(select(func.count()).select_from(Job)) or 0
         trials = session.scalar(select(func.count()).select_from(Trial)) or 0
-        from app.db import engine
-
         return {
             "ok": True,
             "week": clock.week,
@@ -124,9 +137,16 @@ def health():
             "otp": "mock",
             "population": "SIMULATED",
             "district": "Thanjavur",
-            "database": engine.dialect.name,
-            "distance": distance_method(engine.dialect.name),
+            "database": "sqlite",
+            "distance": "haversine",
             "solver": "ortools",
+            "demo_reset_enabled": ALLOW_DEMO_RESET,
+            "mocks": {
+                "otp": "demo code 123456, no SMS",
+                "api_setu": "simulated",
+                "trial_payments": "test mode, no real money moves",
+                "population": "SIMULATED synthetic Thanjavur district",
+            },
         }
     finally:
         session.close()
@@ -350,6 +370,8 @@ def seeker_matches(user: User = Depends(current_user), db: Session = Depends(_db
             card["trial_days"] = job.trial_days
             card["trial_daily_wage"] = job.trial_daily_wage
             card["hiring_radius_km"] = job.hiring_radius_km
+            card["tier"] = employer.tier
+            card["tier_label"] = label_for(employer.tier)
             cards.append(card)
     cards.sort(key=lambda item: item["fits"]["final"], reverse=True)
     return {"matches": cards, "clock": _clock(db), "population": "SIMULATED", "district": "Thanjavur"}
@@ -438,19 +460,115 @@ def verify_employer(body: VerifyIn, user: User = Depends(current_user), db: Sess
     require_role(user, "employer")
     profile = employer_profile(db, user)
     result = run_agent(db, "employer_verification", body.model_dump())
-    profile.gstin = body.gstin.strip().upper()
-    profile.udyam = body.udyam.strip().upper()
-    profile.epfo_id = body.epfo_id.strip().upper()
+    # The number is checked and dropped. Nothing here is a tax record.
+    for key in ("gst", "udyam", "epfo"):
+        if isinstance(result.get(key), dict):
+            result[key].pop("value", None)
+    profile.gstin = ""
+    profile.udyam = ""
+    profile.epfo_id = ""
     profile.aadhaar_masked = result["aadhaar_ekyc"]["masked"]
     profile.verification_json = json.dumps(result)
-    profile.verified = bool(result["verified"])
-    profile.trust_alpha = result["trust_alpha0"]
-    profile.trust_beta = result["trust_beta0"]
-    profile.trust_alpha0 = result["trust_alpha0"]
-    profile.trust_beta0 = result["trust_beta0"]
-    profile.trust_score = result["trust_score"]
+    if result.get("gst", {}).get("passed") or result.get("epfo", {}).get("passed"):
+        stored = apply_tier(profile, 2)
+    elif result.get("udyam", {}).get("passed"):
+        stored = apply_tier(profile, 1)
+    else:
+        stored = {"tier": None, "label": "", "notice": NOTICE, "banner": SIMULATED}
+        profile.verified = False
+    result["tier"] = stored.get("tier")
+    result["label"] = stored.get("label", "")
+    result["banner"] = SIMULATED
+    result["notice"] = NOTICE
+    result.pop("trust_alpha0", None)
+    profile.verification_json = json.dumps({**stored, "checks": {
+        "gst": bool(result.get("gst", {}).get("passed")),
+        "udyam": bool(result.get("udyam", {}).get("passed")),
+        "epfo": bool(result.get("epfo", {}).get("passed")),
+    }})
     db.commit()
-    return result
+    return {
+        "verified": profile.verified,
+        "tier": profile.tier,
+        "label": label_for(profile.tier),
+        "banner": SIMULATED,
+        "notice": NOTICE,
+        "trust_score": profile.trust_score,
+        "trust_band": result.get("trust_band"),
+        "checks": {
+            "gst": bool(result.get("gst", {}).get("passed")),
+            "udyam": bool(result.get("udyam", {}).get("passed")),
+            "epfo": bool(result.get("epfo", {}).get("passed")),
+            "aadhaar_ekyc": bool(result.get("aadhaar_ekyc", {}).get("passed")),
+        },
+    }
+
+
+@router.get("/anchors")
+def anchors(user: User = Depends(current_user), db: Session = Depends(_db)):
+    if user.role not in ("employer", "official"):
+        raise HTTPException(status_code=403, detail="Anchors are for a shop or the district desk")
+    rows = db.scalars(select(Anchor).order_by(Anchor.id)).all()
+    return {
+        "anchors": [
+            {"id": row.id, "name": row.name, "kind": row.kind, "district_id": row.district_id}
+            for row in rows
+        ],
+        "notice": NOTICE,
+    }
+
+
+@router.post("/employers/tier")
+def set_tier(body: TierIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    """Tier 0 is a logged vouch. Tier 1 and 2 are simulated shape checks. Numbers are not stored."""
+    require_role(user, "employer")
+    profile = employer_profile(db, user)
+    checks: dict[str, bool] = {}
+    if body.tier == 0:
+        if body.anchor_id is None:
+            raise HTTPException(status_code=400, detail="Choose the person, SHG, or ITI who vouches for the shop")
+        anchor = db.get(Anchor, body.anchor_id)
+        if anchor is None:
+            raise HTTPException(status_code=404, detail="That anchor is not on the district list")
+        try:
+            record_vouch(db, profile, anchor, body.voucher_name, body.note)
+        except TierError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        checks = {"vouch": True}
+    elif body.tier == 1:
+        ok = shape_ok("udyam", body.udyam)
+        checks = {"udyam": ok}
+        if not ok:
+            raise HTTPException(status_code=400, detail="Simulated Udyam check did not pass. The number was not stored.")
+    else:
+        gst_ok = shape_ok("gst", body.gstin)
+        epfo_ok = shape_ok("epfo", body.epfo_id)
+        checks = {"gst": gst_ok, "epfo": epfo_ok}
+        if not (gst_ok or epfo_ok):
+            raise HTTPException(status_code=400, detail="Simulated GST or EPFO check did not pass. The number was not stored.")
+    if body.place_id:
+        place = PLACE_BY_ID.get(body.place_id)
+        if place is None:
+            raise HTTPException(status_code=400, detail="Unknown place")
+        profile.lat = place["lat"]
+        profile.lng = place["lng"]
+        profile.district_id = place["district_id"]
+    elif not has_pin(profile.lat, profile.lng):
+        profile.lat, profile.lng = _district_point(profile.district_id)
+    stored = apply_tier(profile, body.tier)
+    stored["checks"] = checks
+    profile.verification_json = json.dumps(stored)
+    db.commit()
+    return {
+        "verified": True,
+        "tier": profile.tier,
+        "label": stored["label"],
+        "banner": SIMULATED,
+        "notice": NOTICE,
+        "trust_score": profile.trust_score,
+        "trust_band": stored["trust_band"],
+        "checks": checks,
+    }
 
 
 @router.post("/jobs")
@@ -487,8 +605,15 @@ def create_job(
 ):
     require_role(user, "employer")
     profile = employer_profile(db, user)
-    if not profile.verified:
-        raise HTTPException(status_code=400, detail="Finish the simulated verification before posting")
+    if not profile.verified or profile.tier is None:
+        raise HTTPException(status_code=400, detail="Finish shop verification before posting")
+    open_jobs = db.scalar(
+        select(func.count()).select_from(Job).where(Job.employer_id == user.id, Job.status == "open")
+    ) or 0
+    try:
+        check_posting(profile.tier, trial_days, openings, int(open_jobs))
+    except TierError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         skills = json.loads(skills_json)
     except json.JSONDecodeError as exc:
@@ -576,7 +701,14 @@ def create_job(
     else:
         matching = {"skipped": True, "reason": "flagged listings stay off the seeker feed"}
     job = db.scalar(select(Job).options(selectinload(Job.skills)).where(Job.id == job.id))
-    return {"job": job_brief(job), "verification": report, "matching": matching, "label": report.get("label", "mock-tags")}
+    return {
+        "job": job_brief(job, tier=profile.tier),
+        "verification": report,
+        "matching": matching,
+        "label": report.get("label", "mock-tags"),
+        "banner": "Simulated" if report.get("source") != "vision" else report.get("label", ""),
+        "tier_label": label_for(profile.tier),
+    }
 
 
 @router.get("/employers/jobs/{job_id}/candidates")
@@ -607,7 +739,19 @@ def candidates(job_id: int, user: User = Depends(current_user), db: Session = De
         ]
         cards.append(employer_card(match, seeker_user, profile, skills))
     cards.sort(key=lambda item: item["fits"]["final"], reverse=True)
-    return {"job": {"id": job.id, "title": job.title, "verification_status": job.verification_status}, "candidates": cards}
+    employer = db.get(EmployerProfile, job.employer_id)
+    return {
+        "job": {
+            "id": job.id,
+            "title": job.title,
+            "verification_status": job.verification_status,
+            "tier": employer.tier if employer else None,
+            "tier_label": label_for(employer.tier) if employer else "",
+            "hiring_radius_km": job.hiring_radius_km,
+            "trial_days": job.trial_days,
+        },
+        "candidates": cards,
+    }
 
 
 @router.post("/employers/matches/{match_id}/interest")
@@ -754,6 +898,77 @@ def clock_week(user: User = Depends(current_user), db: Session = Depends(_db)):
     return {"week": clock.week, "day": clock.day, "label": "SIMULATED TIME"}
 
 
+@router.get("/officials/vouches")
+def list_vouches(user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "official")
+    return {"label": "SIMULATED", "vouches": _vouch_rows(db)}
+
+
+@router.post("/officials/vouches/{vouch_id}/revoke")
+def revoke_vouch_route(vouch_id: int, user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "official")
+    row = db.get(Vouch, vouch_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Vouch not found")
+    try:
+        revoke_vouch(db, row, "Revoked on the district desk")
+        db.commit()
+    except TierError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "label": "SIMULATED", "vouches": _vouch_rows(db)}
+
+
+def _vouch_rows(db: Session) -> list[dict]:
+    rows = []
+    for vouch in db.scalars(select(Vouch).order_by(Vouch.id.desc())).all():
+        anchor = db.get(Anchor, vouch.anchor_id)
+        shop = db.get(EmployerProfile, vouch.employer_id)
+        owner = db.get(User, vouch.employer_id)
+        rows.append(
+            {
+                "id": vouch.id,
+                "voucher_name": vouch.voucher_name,
+                "anchor_name": anchor.name if anchor else "",
+                "anchor_kind": anchor.kind if anchor else "",
+                "shop": shop.company_name if shop else "",
+                "owner": owner.name if owner else "",
+                "created_at": vouch.created_at.isoformat() if vouch.created_at else "",
+                "revoked": bool(vouch.revoked),
+                "revoked_at": vouch.revoked_at.isoformat() if vouch.revoked_at else "",
+                "revoked_reason": vouch.revoked_reason or "",
+            }
+        )
+    return rows
+
+
+@router.post("/officials/demo-reset")
+def demo_reset(user: User = Depends(current_user), db: Session = Depends(_db)):
+    """Rebuild the synthetic seed. Off unless KAAMSETU_ALLOW_DEMO_RESET=1. Demo database only."""
+    require_role(user, "official")
+    if not ALLOW_DEMO_RESET:
+        raise HTTPException(status_code=403, detail="Demo reset is off. Set KAAMSETU_ALLOW_DEMO_RESET=1 on a demo database only.")
+    import subprocess
+    import sys
+
+    from app.db import engine
+
+    # Drop the request connection first. seed() takes its own connection and
+    # drop_all waits forever if this request still holds a lock.
+    db.rollback()
+    db.close()
+    engine.dispose()
+    subprocess.run([sys.executable, "-m", "app.seed", "--reset"], check=True)
+    engine.dispose()
+    return {
+        "ok": True,
+        "label": "SIMULATED",
+        "message": "Demo database rebuilt from the synthetic Thanjavur seed.",
+        "token": "demo-official-token",
+        "otp": "mock",
+    }
+
+
 @router.post("/officials/simulate")
 def simulate(user: User = Depends(current_user), db: Session = Depends(_db)):
     require_role(user, "official")
@@ -819,7 +1034,7 @@ def trial_advance(trial_id: int, user: User = Depends(current_user), db: Session
     """Test-mode fast-forward so a demo can finish two trial days without waiting."""
     trial = _owned_trial(db, user, trial_id)
     payload = _trial_act(db, trial, lambda: advance_trial_day(db, trial), user.role)
-    payload["fast_forward"] = "TEST MODE"
+    payload["fast_forward"] = "TEST MODE · advance trial day"
     return payload
 
 

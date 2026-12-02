@@ -5,6 +5,20 @@ from __future__ import annotations
 import math
 
 
+# Tuning choice for this prototype. Base is Beta(2, 2). A higher tier starts
+# with more alpha. The tier is a prior only: it never removes a seeker.
+TIER_PRIOR = {
+    0: (3.5, 2.0),  # Local Vouched
+    1: (4.5, 2.0),  # simulated Udyam
+    2: (6.0, 2.0),  # simulated GST or EPFO
+}
+
+
+def tier_prior(tier: int) -> tuple[float, float]:
+    """Beta(alpha, beta) prior for a verification tier. Unknown tiers stay uninformative."""
+    return TIER_PRIOR.get(int(tier), (2.0, 2.0))
+
+
 def verification_prior(
     aadhaar_ok: bool,
     gst_ok: bool,

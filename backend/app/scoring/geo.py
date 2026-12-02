@@ -47,22 +47,6 @@ def has_pin(lat: float | None, lng: float | None) -> bool:
     return abs(float(lat)) > 0.01 or abs(float(lng)) > 0.01
 
 
-def distance_method(dialect_name: str) -> str:
-    """Postgres uses PostGIS. SQLite, the local and stage fallback, uses haversine."""
-    if dialect_name == "postgresql":
-        return "postgis"
-    return "haversine"
-
-
-# Great-circle metres on WGS84, divided to kilometres. Used only when the engine is Postgres.
-POSTGIS_DISTANCE_SQL = (
-    "ST_DistanceSphere("
-    "ST_SetSRID(ST_MakePoint(:lng1, :lat1), 4326), "
-    "ST_SetSRID(ST_MakePoint(:lng2, :lat2), 4326)"
-    ") / 1000.0"
-)
-
-
 def pair_distance_km(
     seeker_lat: float | None,
     seeker_lng: float | None,
@@ -75,8 +59,6 @@ def pair_distance_km(
     """Real pin-to-pin distance when both sides have a coordinate, else district centres.
 
     Returns (kilometres, source). source is 'haversine' or 'district-centre'.
-    PostGIS is applied in batch by the matching service when the dialect is Postgres;
-    this function is the SQLite path and the per-pair fallback.
     """
     if has_pin(seeker_lat, seeker_lng) and has_pin(job_lat, job_lng):
         return haversine_km(float(seeker_lat), float(seeker_lng), float(job_lat), float(job_lng)), "haversine"

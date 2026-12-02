@@ -89,6 +89,8 @@ export type MatchCard = {
   fits: { skill: number; environment: number; pay: number; reliability: number; relevance: number; final: number };
   reasons: Reason[];
   identity_shared: boolean;
+  tier?: number | null;
+  tier_label?: string;
 };
 
 export type Candidate = {
@@ -139,6 +141,8 @@ export type JobCard = {
   supervision: string;
   hike_pct: number;
   perks: string;
+  tier?: number | null;
+  tier_label?: string;
   skills: { code: string; min_level: number; required: boolean }[];
 };
 
@@ -152,6 +156,9 @@ export type EmployerMe = {
   trust_reasons: Reason[];
   verification: Record<string, { passed?: boolean; status?: string; masked?: string; value?: string }>;
   verification_label: string;
+  tier?: number | null;
+  tier_label?: string;
+  trust_notice?: string;
   jobs: JobCard[];
   clock: { week: number; day: number };
 };

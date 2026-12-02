@@ -121,6 +121,8 @@ class EmployerProfile(Base):
     trust_alpha0: Mapped[float] = mapped_column(Float, default=2.0)
     trust_beta0: Mapped[float] = mapped_column(Float, default=2.0)
     trust_score: Mapped[float] = mapped_column(Float, default=50.0)
+    # None until the shop finishes the tier ladder. 0, 1, or 2 after that.
+    tier: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="employer")
     jobs: Mapped[list["Job"]] = relationship(back_populates="employer")
@@ -281,6 +283,34 @@ class ConsentEvent(Base):
     employer_id: Mapped[int] = mapped_column(Integer)
     action: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Anchor(Base):
+    """A named local person, SHG, or ITI the district already knows. Seeded for the demo."""
+
+    __tablename__ = "anchors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(20))
+    district_id: Mapped[str] = mapped_column(String(40), default="thanjavur")
+    phone: Mapped[str] = mapped_column(String(20), default="")
+
+
+class Vouch(Base):
+    """Who vouched for which shop, and when. The register number is not stored."""
+
+    __tablename__ = "vouches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anchor_id: Mapped[int] = mapped_column(ForeignKey("anchors.id"), index=True)
+    employer_id: Mapped[int] = mapped_column(ForeignKey("employer_profiles.user_id"), index=True)
+    voucher_name: Mapped[str] = mapped_column(String(160))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    revoked_reason: Mapped[str] = mapped_column(Text, default="")
 
 
 class Trial(Base):

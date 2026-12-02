@@ -5,13 +5,25 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import CORS_ORIGINS
+from app.db import engine
+from app.models import Base
 from app.routers.api import router
 
-app = FastAPI(title="KaamSetu", version="0.1.0")
+app = FastAPI(title="KaamSetu", version="0.2.0")
+# A wildcard origin cannot send cookies. A public HTTPS host sets KAAMSETU_CORS_ORIGINS
+# to the web origin; the browser then sends the bearer token on cross-origin calls.
+_wildcard = CORS_ORIGINS == ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=not _wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    Base.metadata.create_all(engine)
 app.include_router(router)

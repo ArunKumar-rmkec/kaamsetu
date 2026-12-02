@@ -12,12 +12,14 @@ export default function CandidatesPage() {
   const { t, lang } = useApp();
   const params = useParams<{ id: string }>();
   const [title, setTitle] = useState("");
+  const [tierLabel, setTierLabel] = useState("");
   const [rows, setRows] = useState<Candidate[]>([]);
   const [error, setError] = useState("");
 
   async function load() {
-    const data = await api<{ job: { title: string }; candidates: Candidate[] }>(`/api/employers/jobs/${params.id}/candidates`);
+    const data = await api<{ job: { title: string; tier_label?: string }; candidates: Candidate[] }>(`/api/employers/jobs/${params.id}/candidates`);
     setTitle(data.job.title);
+    setTierLabel(data.job.tier_label || "");
     setRows(data.candidates);
   }
 
@@ -47,6 +49,7 @@ export default function CandidatesPage() {
     <Shell nav={nav} role="employer">
       <Stamp>SIMULATED · synthetic Thanjavur district</Stamp>
       <h1 className="mt-2 font-display text-4xl leading-none">{title || t("candidates")}</h1>
+      {tierLabel ? <p className="mt-2 text-sm font-bold text-green">{tierLabel} · priority signal, not a filter</p> : null}
       <p className="mt-2 text-sm text-ink/70">Names stay off the card until the seeker accepts. Bands are shown, not raw phone numbers.</p>
       {error ? (
         <div className="mt-3">

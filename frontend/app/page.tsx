@@ -17,6 +17,7 @@ export default function HomePage() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-clay">SIMULATED · synthetic Thanjavur · OTP is a demo code, no SMS</p>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-green">Tech4Bharat · 8.2</p>
           <h1 className="mt-2 font-display text-5xl leading-none text-ink">{t("app")}</h1>
         </div>
@@ -24,7 +25,7 @@ export default function HomePage() {
       </div>
       <p className="max-w-xl text-lg leading-snug text-ink/80">{t("tagline")}</p>
       <p className="mt-3 max-w-xl text-sm text-ink/60">
-        Mock OTP is 123456. Nothing here calls Aadhaar, GST, or a real employer. The district is synthetic Tamil Nadu data.
+        Mock OTP is 123456. Register checks are simulated. Trial pay is test mode. The district is a synthetic Thanjavur seed.
       </p>
       <div className="mt-8 grid gap-3">
         {roles.map((role) => (

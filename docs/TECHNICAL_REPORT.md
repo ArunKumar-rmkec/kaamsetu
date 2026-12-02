@@ -260,7 +260,7 @@ erDiagram
 
 `clock` is a single row: simulated week and day. The seeded district starts at week 2, day 2, with week-1 checkpoints already on file for the demo hire.
 
-JSON documents (verification, video tags, reasons, badges) are stored as text so SQLite and Postgres share one schema. Set `KAAMSETU_DATABASE_URL` to a Postgres URL to switch engines; the models do not use SQLite-only types.
+JSON documents (verification, video tags, reasons, badges) are stored as text. The running database is SQLite. Postgres and PostGIS are a pilot design and are not built.
 
 ## 7. Flows
 
@@ -539,7 +539,7 @@ Awarded in `feedback_service.award_for_events`, once each: profile ready, assess
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `KAAMSETU_DATABASE_URL` | `sqlite:///backend/data/kaamsetu.sqlite` | Engine URL |
+| SQLite file | `backend/data/kaamsetu.sqlite` | The only database this build runs |
 | `KAAMSETU_MOCK_OTP` | `123456` | The only accepted OTP |
 | `KAAMSETU_PORT` | `8421` | API port |
 | `KAAMSETU_WEB_PORT` | `4317` | Set by `dev.sh` for Next.js |

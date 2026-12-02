@@ -1,0 +1,10 @@
+.git
+**/.venv
+**/node_modules
+**/.env
+**/*.sqlite
+backend/data
+backend/uploads
+frontend
+docs
+**/.next

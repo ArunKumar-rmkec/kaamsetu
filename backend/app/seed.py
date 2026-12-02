@@ -28,6 +28,7 @@ from app.scoring.geo import haversine_km
 from app.config import UPLOAD_DIR
 from app.db import SessionLocal, engine
 from app.models import (
+    Anchor,
     AssessmentAnswer,
     Base,
     Checkin,
@@ -37,6 +38,7 @@ from app.models import (
     Feedback,
     Hire,
     Job,
+    Vouch,
     JobSkill,
     Match,
     SeekerProfile,
@@ -45,6 +47,7 @@ from app.models import (
 )
 from app.scoring.rubric import potential_from_scores, score_answer
 from app.services.feedback_service import award_for_events, mark_hired_badge
+from app.services.tier_service import apply_tier, label_for
 from app.services.matching_service import run_matching
 
 DEMO_SEEKER_PHONE = "9840011101"
@@ -102,12 +105,14 @@ def seed(reset: bool = False) -> None:
             return
         rng = random.Random(42)
         db.add(Clock(id=1, week=2, day=2))
+        anchors = _anchors(db)
+        db.flush()
         official = _user(DEMO_OFFICIAL_PHONE, "official", "District Employment Desk", "demo-official-token")
         db.add(official)
 
         employers = [_demo_employer(db)]
         for index, company in enumerate(COMPANIES):
-            employers.append(_random_employer(db, rng, index, company))
+            employers.append(_random_employer(db, rng, index, company, anchors))
         db.flush()
 
         jobs = []
@@ -181,18 +186,20 @@ def _user(phone: str, role: str, name: str, token: str | None = None) -> User:
     return User(role=role, phone=phone, name=name, token=token or secrets.token_urlsafe(18))
 
 
+def _anchors(db) -> list[Anchor]:
+    rows = [
+        Anchor(name="Thanjavur Government ITI", kind="iti", district_id="thanjavur", phone="9840001001"),
+        Anchor(name="Kaveri Self-Help Group", kind="shg", district_id="thanjavur", phone="9840001002"),
+        Anchor(name="Papanasam panchayat", kind="panchayat", district_id="thanjavur", phone="9840001003"),
+    ]
+    db.add_all(rows)
+    return rows
+
+
 def _demo_employer(db) -> EmployerProfile:
     user = _user(DEMO_EMPLOYER_PHONE, "employer", "Annamalai", "demo-employer-token")
     db.add(user)
     db.flush()
-    checks = verify(
-        {
-            "aadhaar": "234123412341",
-            "gstin": "33AABCU9603R1ZM",
-            "udyam": "UDYAM-TN-07-0012345",
-            "epfo_id": "CB/CBE/1234567",
-        }
-    )
     profile = EmployerProfile(
         user_id=user.id,
         company_name="Annamalai Textiles",
@@ -200,23 +207,20 @@ def _demo_employer(db) -> EmployerProfile:
         lat=10.7870,
         lng=79.1378,
         priority_radius_km=10,
-        gstin="33AABCU9603R1ZM",
-        udyam="UDYAM-TN-07-0012345",
-        epfo_id="CB/CBE/1234567",
-        aadhaar_masked=checks["aadhaar_ekyc"]["masked"],
-        verification_json=json.dumps(checks),
-        verified=True,
-        trust_alpha=checks["trust_alpha0"] + 0.4,
-        trust_beta=checks["trust_beta0"],
-        trust_alpha0=checks["trust_alpha0"],
-        trust_beta0=checks["trust_beta0"],
-        trust_score=round(100 * (checks["trust_alpha0"] + 0.4) / (checks["trust_alpha0"] + 0.4 + checks["trust_beta0"]), 1),
     )
     db.add(profile)
+    db.flush()
+    # Tier 2 prior. The simulated check passed. The register number is not stored.
+    stored = apply_tier(profile, 2)
+    profile.trust_alpha = round(profile.trust_alpha + 0.4, 2)
+    profile.trust_score = round(100 * profile.trust_alpha / (profile.trust_alpha + profile.trust_beta), 1)
+    stored["checks"] = {"gst_or_epfo": "passed"}
+    stored["listing"] = "passed"
+    profile.verification_json = json.dumps(stored)
     return profile
 
 
-def _random_employer(db, rng: random.Random, index: int, company: str) -> EmployerProfile:
+def _random_employer(db, rng: random.Random, index: int, company: str, anchors: list[Anchor]) -> EmployerProfile:
     phone = f"98410{index:05d}"
     user = _user(phone, "employer", company.split()[0])
     db.add(user)
@@ -229,7 +233,6 @@ def _random_employer(db, rng: random.Random, index: int, company: str) -> Employ
         "epfo_id": "BAD" if index == 15 else f"CB/CBE/{1000000 + index}",
     }
     checks = verify(payload)
-    alpha, beta = checks["trust_alpha0"], checks["trust_beta0"]
     district_id, lat, lng, _far = _pick_place(rng)
     profile = EmployerProfile(
         user_id=user.id,
@@ -238,19 +241,29 @@ def _random_employer(db, rng: random.Random, index: int, company: str) -> Employ
         lat=lat,
         lng=lng,
         priority_radius_km=rng.choice([5, 10, 20]),
-        gstin=payload["gstin"],
-        udyam=payload["udyam"],
-        epfo_id=payload["epfo_id"],
-        aadhaar_masked=checks["aadhaar_ekyc"]["masked"],
-        verification_json=json.dumps(checks),
-        verified=checks["verified"],
-        trust_alpha=alpha,
-        trust_beta=beta,
-        trust_alpha0=alpha,
-        trust_beta0=beta,
-        trust_score=checks["trust_score"],
     )
     db.add(profile)
+    db.flush()
+    if checks["verified"]:
+        tier = index % 3
+        stored = apply_tier(profile, tier)
+        stored["checks"] = {"simulated": True, "tier_label": label_for(tier)}
+        profile.verification_json = json.dumps(stored)
+        if tier == 0:
+            anchor = anchors[index % len(anchors)]
+            db.add(
+                Vouch(
+                    anchor_id=anchor.id,
+                    employer_id=profile.user_id,
+                    voucher_name=anchor.name,
+                    note="SIMULATED seed vouch",
+                )
+            )
+    else:
+        profile.verified = False
+        profile.verification_json = json.dumps(
+            {"mode": "SIMULATED", "banner": "Simulated", "verified": False, "notice": "Simulated check did not pass. No register number was stored."}
+        )
     return profile
 
 
@@ -726,6 +739,8 @@ def _demo_story(db) -> None:
         )
     # A second Annamalai opening should show anonymous cards. Sewing already has Priya hired;
     # leave the other sewing allocations anonymous.
+    fresher = db.scalar(select(User).where(User.phone == DEMO_FRESHER_PHONE))
+    trial_job = next((job for job in jobs if "trial" in job.title.lower()), None)
     others = db.scalars(select(Match).where(Match.status == "allocated")).all()
     rng = random.Random(7)
     hired_extra = 0
@@ -733,6 +748,10 @@ def _demo_story(db) -> None:
         if hired_extra >= 10:
             break
         if match.seeker_id == priya.id:
+            continue
+        if fresher and match.seeker_id == fresher.id:
+            continue
+        if trial_job and match.job_id == trial_job.id:
             continue
         if rng.random() > 0.08:
             continue

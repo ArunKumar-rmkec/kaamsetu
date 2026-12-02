@@ -48,14 +48,38 @@ export default function OfficialsPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [resetNote, setResetNote] = useState("");
+  const [vouches, setVouches] = useState<
+    { id: number; voucher_name: string; anchor_name: string; shop: string; created_at: string; revoked: boolean; revoked_reason: string }[]
+  >([]);
 
   async function load() {
-    setData(await api<Overview>("/api/officials/overview"));
+    const [overview, log] = await Promise.all([
+      api<Overview>("/api/officials/overview"),
+      api<{ vouches: typeof vouches }>("/api/officials/vouches"),
+    ]);
+    setData(overview);
+    setVouches(log.vouches);
   }
 
   useEffect(() => {
     load().catch((err) => setError(err.message));
   }, []);
+
+  async function resetDemo() {
+    setBusy("reset");
+    setError("");
+    try {
+      const result = await api<{ token: string; message: string }>("/api/officials/demo-reset", { method: "POST" });
+      localStorage.setItem("ks_token", result.token);
+      setResetNote(result.message);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reset failed");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function run(path: string, label: string) {
     setBusy(label);
@@ -112,6 +136,44 @@ export default function OfficialsPage() {
             <Button disabled={!!busy} onClick={() => run("/api/officials/simulate", "sim")}>
               {busy === "sim" ? "Running…" : t("simulate")}
             </Button>
+            <Button variant="clay" disabled={!!busy} onClick={resetDemo}>
+              {busy === "reset" ? "…" : t("resetDemo")}
+            </Button>
+          </div>
+          <p className="mt-2 text-xs font-semibold text-clay">SIMULATED · reset rebuilds the synthetic Thanjavur seed. Demo database only.</p>
+          {resetNote ? <p className="mt-1 text-sm">{resetNote}</p> : null}
+          <h2 className="mt-8 font-display text-2xl">{t("voucherLog")}</h2>
+          <p className="text-xs font-semibold text-clay">SIMULATED · who vouched, for which shop, and when. Revoke keeps the row.</p>
+          <div className="mt-2 overflow-x-auto rounded-3xl border border-line bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide text-ink/50">
+                <tr>
+                  <th className="px-3 py-2">Who</th>
+                  <th className="px-3 py-2">For</th>
+                  <th className="px-3 py-2">When</th>
+                  <th className="px-3 py-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {vouches.map((row) => (
+                  <tr key={row.id} className="border-t border-line">
+                    <td className="px-3 py-2">
+                      {row.voucher_name}
+                      <div className="text-xs text-ink/50">{row.anchor_name}</div>
+                    </td>
+                    <td className="px-3 py-2">{row.shop}</td>
+                    <td className="px-3 py-2 text-xs">{row.revoked ? `revoked · ${row.revoked_reason}` : row.created_at.slice(0, 16).replace("T", " ")}</td>
+                    <td className="px-3 py-2">
+                      {row.revoked ? null : (
+                        <Button size="sm" variant="outline" disabled={!!busy} onClick={() => run(`/api/officials/vouches/${row.id}/revoke`, "revoke")}>
+                          {t("revoke")}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <h2 className="mt-8 font-display text-2xl">By district</h2>
           <div className="mt-2 overflow-x-auto rounded-3xl border border-line bg-card">

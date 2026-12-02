@@ -68,10 +68,21 @@ class FeedbackIn(BaseModel):
 
 
 class VerifyIn(BaseModel):
-    aadhaar: str
-    gstin: str
-    udyam: str
-    epfo_id: str
+    aadhaar: str = ""
+    gstin: str = ""
+    udyam: str = ""
+    epfo_id: str = ""
+
+
+class TierIn(BaseModel):
+    tier: int = Field(ge=0, le=2)
+    anchor_id: int | None = None
+    voucher_name: str = ""
+    note: str = ""
+    place_id: str = ""
+    udyam: str = ""
+    gstin: str = ""
+    epfo_id: str = ""
 
 
 class ChatIn(BaseModel):

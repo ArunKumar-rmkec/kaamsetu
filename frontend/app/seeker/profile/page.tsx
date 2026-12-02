@@ -17,7 +17,7 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [radius, setRadius] = useState(10);
   const [outside, setOutside] = useState(false);
-  const [placeId, setPlaceId] = useState("thanjavur");
+  const [placeId, setPlaceId] = useState("");
   const [saved, setSaved] = useState("");
 
   useEffect(() => {
@@ -36,7 +36,11 @@ export default function ProfilePage() {
     try {
       await api("/api/seekers/radius", {
         method: "POST",
-        body: { priority_radius_km: radius, outside_zone_ok: outside, place_id: placeId },
+        body: {
+          priority_radius_km: radius,
+          outside_zone_ok: outside,
+          ...(placeId ? { place_id: placeId } : {}),
+        },
       });
       const profile = await api<SeekerMe>("/api/seekers/me");
       setMe(profile);
@@ -145,6 +149,7 @@ export default function ProfilePage() {
             <label className="mt-3 block text-sm font-semibold">
               Place
               <select className="mt-1 h-12 w-full rounded-2xl border border-line bg-card px-3" value={placeId} onChange={(event) => setPlaceId(event.target.value)}>
+                <option value="">Keep my current pin</option>
                 {(meta?.places ?? []).map((item) => (
                   <option key={item.id} value={item.id}>
                     {lang === "ta" ? item.name_ta : item.name_en}

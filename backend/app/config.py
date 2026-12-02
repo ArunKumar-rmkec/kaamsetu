@@ -11,10 +11,8 @@ UPLOAD_DIR = ROOT / "uploads"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = os.environ.get(
-    "KAAMSETU_DATABASE_URL",
-    f"sqlite:///{DATA_DIR / 'kaamsetu.sqlite'}",
-)
+# SQLite is the database this prototype runs. Postgres/PostGIS is a pilot design, not built.
+DATABASE_URL = f"sqlite:///{DATA_DIR / 'kaamsetu.sqlite'}"
 
 # Universal mock OTP. No SMS is sent.
 MOCK_OTP = os.environ.get("KAAMSETU_MOCK_OTP", "123456")
@@ -40,3 +38,14 @@ TRUST_DECAY_LAMBDA = float(os.environ.get("KAAMSETU_TRUST_DECAY", "0.15"))
 
 HOST = os.environ.get("KAAMSETU_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KAAMSETU_PORT", "8421"))
+
+# Comma-separated HTTPS origins for a public web host. "*" is the local default.
+CORS_ORIGINS = [
+    item.strip()
+    for item in os.environ.get("KAAMSETU_CORS_ORIGINS", "*").split(",")
+    if item.strip()
+] or ["*"]
+
+# The desk reset wipes this app's database and rebuilds the synthetic seed.
+# Leave it off on any database you need to keep.
+ALLOW_DEMO_RESET = os.environ.get("KAAMSETU_ALLOW_DEMO_RESET", "0") == "1"

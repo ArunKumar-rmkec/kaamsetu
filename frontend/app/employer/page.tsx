@@ -34,7 +34,9 @@ export default function EmployerHome() {
       {me ? (
         <>
           <Stamp>{me.verification_label}</Stamp>
+          {me.tier_label ? <span className="ml-2 inline-block rounded-full bg-green px-2 py-1 text-xs font-bold text-paper">{me.tier_label}</span> : null}
           <h1 className="mt-2 font-display text-4xl leading-none">{me.company_name}</h1>
+          {me.trust_notice ? <p className="mt-2 text-sm text-ink/70">{me.trust_notice}</p> : null}
           <p className="mt-1 text-sm text-ink/60">
             <DistrictText id={me.district_id} />
           </p>
@@ -65,6 +67,7 @@ export default function EmployerHome() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-display text-2xl leading-none">{job.title}</div>
+                    {job.tier_label ? <p className="mt-1 text-xs font-bold text-green">{job.tier_label}</p> : null}
                     <p className="mt-1 text-sm text-ink/60">
                       {inr(job.salary_min)}–{inr(job.salary_max)} · {job.filled}/{job.openings} hired
                     </p>
