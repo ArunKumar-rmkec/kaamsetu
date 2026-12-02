@@ -423,6 +423,22 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class PoliceReview(Base):
+    """Optional two-way badge. Manual review only. There is no police API, and matching never reads this table."""
+
+    __tablename__ = "police_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    reference: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    reviewer_note: Mapped[str] = mapped_column(Text, default="")
+    label: Mapped[str] = mapped_column(String(40), default="SIMULATED")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class KycConsent(Base):
     """Consent for the simulated DigiLocker check. The row has no Aadhaar column."""
 

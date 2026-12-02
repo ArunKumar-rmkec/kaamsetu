@@ -82,6 +82,9 @@ export default function CandidatesPage() {
               {row.id_verified ? (
                 <span className="rounded-full bg-green/15 px-2 py-1 text-xs font-bold text-green">ID verified · Simulated DigiLocker</span>
               ) : null}
+              {row.police_verified ? (
+                <span className="rounded-full bg-ink/5 px-2 py-1 text-xs font-bold">Police Verified · Simulated</span>
+              ) : null}
               <span className="rounded-full bg-paper px-2 py-1 text-xs font-semibold">{row.distance_km} km</span>
             </div>
             <ul className="mt-3 text-sm">

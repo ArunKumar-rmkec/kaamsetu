@@ -11,9 +11,10 @@ from app.db import get_db
 from app.deps import current_user, require_role, seeker_profile
 from app.identity.digilocker import KycError, public_kyc, start_kyc, withdraw_kyc
 from app.integrity.desk import fairness_v2
+from app.integrity.police import PoliceError, public_row as police_public, request_review, review as review_police, status_for
 from app.integrity.reports import REASONS, ReportError, file_report, list_reports, report_public, review_report
 from app.integrity.signals import scan_conflicts
-from app.models import EmployerProfile, RelationshipConflict, SeekerProfile, User
+from app.models import EmployerProfile, PoliceReview, RelationshipConflict, SeekerProfile, User
 from app.services.tier_service import TIER_LABEL
 
 router = APIRouter(prefix="/api")
@@ -39,6 +40,15 @@ class ReviewIn(BaseModel):
 class KycIn(BaseModel):
     consent: bool
     year_of_birth: int = Field(ge=1940, le=2015)
+
+
+class PoliceIn(BaseModel):
+    reference: str = ""
+
+
+class PoliceReviewIn(BaseModel):
+    status: str
+    note: str = ""
 
 
 @router.post("/reports")
@@ -71,6 +81,7 @@ def officials_integrity(
         "fairness_v2": fairness_v2(db),
         "reports": [report_public(row) for row in rows],
         "conflicts": [_conflict_public(db, row) for row in conflicts],
+        "police": [_police_named(db, row) for row in db.scalars(select(PoliceReview).order_by(PoliceReview.id.desc())).all()],
         "reasons": _reason_catalog(),
     }
 
@@ -92,6 +103,32 @@ def officials_review(report_id: int, body: ReviewIn, user: User = Depends(curren
         raise HTTPException(status_code=status, detail=str(exc)) from exc
     db.commit()
     return {"report": report_public(row)}
+
+
+@router.get("/police-verification")
+def police_status(user: User = Depends(current_user), db: Session = Depends(_db)):
+    return status_for(db, user)
+
+
+@router.post("/police-verification")
+def police_request(body: PoliceIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    try:
+        row = request_review(db, user, body.reference)
+    except PoliceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    db.commit()
+    return status_for(db, user)
+
+
+@router.post("/officials/police/{review_id}")
+def officials_police(review_id: int, body: PoliceReviewIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    try:
+        row = review_police(db, user, review_id, body.status, body.note)
+    except PoliceError as exc:
+        status = 404 if str(exc) == "Request not found" else 400
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    db.commit()
+    return {"review": _police_named(db, row)}
 
 
 @router.get("/seekers/kyc")
@@ -120,6 +157,11 @@ def seeker_kyc_withdraw(user: User = Depends(current_user), db: Session = Depend
     result = withdraw_kyc(db, user, profile)
     db.commit()
     return result
+
+
+def _police_named(db: Session, row: PoliceReview) -> dict:
+    person = db.get(User, row.user_id)
+    return police_public(row, person.name if person else "")
 
 
 def _reason_catalog() -> list[dict]:

@@ -246,6 +246,7 @@ def seeker_me(user: User = Depends(current_user), db: Session = Depends(_db)):
     reasons = profile_reasons(_reason_seeker(profile), _reason_skills(profile), _reason_answers(profile))
     payload = seeker_payload(user, profile, reasons)
     payload["clock"] = _clock(db)
+    payload["police_verified"] = _police_badge(db, user.id)
     return payload
 
 
@@ -372,6 +373,7 @@ def seeker_matches(user: User = Depends(current_user), db: Session = Depends(_db
             from app.agents.consent import seeker_card
 
             card = seeker_card(match, job, employer)
+            card["employer_police_verified"] = _police_badge(db, employer.user_id)
             card["trial"] = _trial_brief(db, match.id)
             card["trial_days"] = job.trial_days
             card["trial_daily_wage"] = job.trial_daily_wage
@@ -458,6 +460,7 @@ def employer_me(user: User = Depends(current_user), db: Session = Depends(_db)):
     jobs = db.scalars(select(Job).where(Job.employer_id == user.id).options(selectinload(Job.skills))).all()
     payload = employer_payload(user, profile, list(jobs))
     payload["clock"] = _clock(db)
+    payload["police_verified"] = _police_badge(db, user.id)
     return payload
 
 
@@ -743,7 +746,9 @@ def candidates(job_id: int, user: User = Depends(current_user), db: Session = De
             }
             for item in profile.skills
         ]
-        cards.append(employer_card(match, seeker_user, profile, skills))
+        card = employer_card(match, seeker_user, profile, skills)
+        card["police_verified"] = _police_badge(db, seeker_user.id)
+        cards.append(card)
     cards.sort(key=lambda item: item["fits"]["final"], reverse=True)
     employer = db.get(EmployerProfile, job.employer_id)
     return {
@@ -1167,6 +1172,12 @@ def _as_bool(value: str | bool) -> bool:
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _police_badge(db: Session, user_id: int) -> bool:
+    from app.integrity.police import approved
+
+    return approved(db, user_id)
 
 
 def _prefix(phone: str) -> str:

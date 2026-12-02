@@ -50,11 +50,22 @@ const SIGNAL = {
   address_cluster: { en: "Same address cluster", ta: "அதே முகவரி குழு" },
 };
 
+type PoliceRow = {
+  id: number;
+  name: string;
+  role: string;
+  reference: string;
+  status: string;
+  reviewer_note: string;
+  label: string;
+};
+
 type Payload = {
   label: string;
   fairness_v2: Fairness;
   reports: ReportRow[];
   conflicts: ConflictRow[];
+  police?: PoliceRow[];
   reasons: Reason[];
 };
 
@@ -65,6 +76,7 @@ export function FairnessV2() {
   const [status, setStatus] = useState("");
   const [target, setTarget] = useState("");
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const [policeNotes, setPoliceNotes] = useState<Record<number, string>>({});
 
   async function load(nextStatus = status, nextTarget = target) {
     const query = new URLSearchParams();
@@ -79,6 +91,16 @@ export function FairnessV2() {
     // The first load uses the empty filters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function decidePolice(id: number, next: "approved" | "rejected") {
+    setError("");
+    try {
+      await api(`/api/officials/police/${id}`, { method: "POST", body: { status: next, note: policeNotes[id] || "" } });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the badge");
+    }
+  }
 
   async function review(id: number, next: "reviewed" | "actioned") {
     setError("");
@@ -192,6 +214,35 @@ export function FairnessV2() {
                 <p className="text-xs font-bold uppercase tracking-wide text-clay">{row.label}</p>
               </article>
             ))}
+          </div>
+          <h3 className="mt-6 font-display text-xl">{ta ? "காவல் சரிபார்ப்பு" : "Police Verified queue"}</h3>
+          <p className="text-xs text-ink/50">{ta ? "Police Verified · badge only, not a filter" : "காவல் சரிபார்ப்பு · பதக்கம் மட்டும், வடிகட்டி அல்ல"}</p>
+          <p className="mt-1 text-sm text-ink/70">{ta ? "உருவகம். காவல் இணைப்பு இல்லை. கைமுறை சரிபார்ப்பு." : "Simulated. No police API. Manual review."}</p>
+          <div className="mt-2 space-y-2">
+            {(data?.police ?? []).map((row) => (
+              <article key={row.id} className="rounded-2xl border border-line bg-card p-3 text-sm">
+                <div className="font-semibold">
+                  {row.name} · {row.role} · {row.status}
+                </div>
+                <p className="text-ink/70">{row.reference}</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-clay">{row.label}</p>
+                {row.reviewer_note ? <p className="mt-1">{row.reviewer_note}</p> : null}
+                {row.status === "open" ? (
+                  <div className="mt-2 space-y-2">
+                    <Textarea value={policeNotes[row.id] || ""} onChange={(event) => setPoliceNotes({ ...policeNotes, [row.id]: event.target.value })} placeholder={ta ? "மேசை குறிப்பு" : "Desk note"} />
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" onClick={() => decidePolice(row.id, "approved")}>
+                        {ta ? "பதக்கம் வழங்கு" : "Issue badge"}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => decidePolice(row.id, "rejected")}>
+                        {ta ? "நிராகரி" : "Reject"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+            {!data?.police?.length ? <p className="text-sm text-ink/60">{ta ? "கோரிக்கை இல்லை." : "No badge requests."}</p> : null}
           </div>
           <h3 className="mt-6 font-display text-xl">{ta ? "புகார் வரிசை" : "Report queue"}</h3>
           <p className="text-xs text-ink/50">

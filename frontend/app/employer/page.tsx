@@ -1,6 +1,7 @@
 "use client";
 
 import { Band, DistrictText, Notice, Reasons, Shell, Stamp } from "@/components/bits";
+import { PoliceAsk } from "@/components/PoliceAsk";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/i18n";
@@ -49,6 +50,9 @@ export default function EmployerHome() {
           </div>
           <div className="mt-3">
             <Reasons items={me.trust_reasons} />
+          </div>
+          <div className="mt-4">
+            <PoliceAsk />
           </div>
           {!me.verified ? (
             <Link href="/employer/verify" className="mt-4 block rounded-3xl bg-clay p-4 text-paper">

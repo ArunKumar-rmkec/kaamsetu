@@ -1,6 +1,7 @@
 "use client";
 
 import { Avatar, Band, Notice, Reasons, Shell } from "@/components/bits";
+import { PoliceAsk } from "@/components/PoliceAsk";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -109,6 +110,7 @@ export default function ProfilePage() {
               <Link href="/seeker/kyc">{lang === "ta" ? "சரிபார்ப்பு" : "Open the check"}</Link>
             </Button>
           </section>
+          <PoliceAsk />
           <section className="rounded-3xl border border-line bg-card p-4">
             <h2 className="font-display text-xl">{t("badges")}</h2>
             <div className="mt-3 flex flex-wrap gap-2">

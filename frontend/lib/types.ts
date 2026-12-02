@@ -117,6 +117,7 @@ export type Candidate = {
   ring_label?: string;
   first_job?: boolean;
   id_verified?: boolean;
+  police_verified?: boolean;
   name?: string;
   phone?: string;
   age?: number;

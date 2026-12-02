@@ -129,6 +129,7 @@ def seed(reset: bool = False) -> None:
         seekers = [_demo_seeker(db), _demo_fresher(db)]
         for index in range(198):
             seekers.append(_random_seeker(db, rng, index))
+        from app.integrity.police import request_review
         from app.integrity.signals import scan_conflicts, stamp_simulated_signals
         from app.models import AuditLog, IntegrityReport
 
@@ -157,6 +158,7 @@ def seed(reset: bool = False) -> None:
                     detail="SIMULATED seed",
                 )
             )
+            request_review(db, fresher, "SIMULATED certificate reference. No police API was called.")
         db.commit()
 
         summary = run_matching(db, week=2)

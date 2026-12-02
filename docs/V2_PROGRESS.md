@@ -33,7 +33,9 @@ Rings, paid trial days, the shop tier ladder, and the voucher log are on main. T
 
 ## Not built
 
-Voice, telephony, WhatsApp, missed-call IVR, the optional Police Verified badge, LangGraph, a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app.
+Voice, telephony, WhatsApp, missed-call IVR, LangGraph, a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app.
+
+The Police Verified badge is in. A seeker or an employer leaves a short note. The desk approves or rejects it. The badge is shown on the profile and on cards. Matching does not read it. Label: Simulated. There is no police API.
 
 ## How to run
 
