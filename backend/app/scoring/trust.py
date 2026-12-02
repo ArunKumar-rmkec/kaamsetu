@@ -45,13 +45,17 @@ def apply_listing(alpha: float, beta: float, passed: bool) -> tuple[float, float
     return alpha, beta + 0.8
 
 
-def apply_feedback(alpha: float, beta: float, stars: int) -> tuple[float, float]:
+def apply_feedback(alpha: float, beta: float, stars: int, weight: float = 1.0) -> tuple[float, float]:
+    """Add rating evidence. weight 1 is the original step. weight 0 adds nothing."""
+    weight = min(1.0, max(0.0, float(weight)))
+    if weight == 0.0:
+        return alpha, beta
     stars = max(1, min(5, int(stars)))
     if stars >= 4:
-        return alpha + 1.0, beta
+        return alpha + 1.0 * weight, beta
     if stars <= 2:
-        return alpha, beta + 1.0
-    return alpha + 0.35, beta + 0.35
+        return alpha, beta + 1.0 * weight
+    return alpha + 0.35 * weight, beta + 0.35 * weight
 
 
 def decay(

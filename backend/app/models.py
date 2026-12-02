@@ -69,6 +69,17 @@ class SeekerProfile(Base):
     checkin_total: Mapped[int] = mapped_column(Integer, default=0)
     assessment_done: Mapped[bool] = mapped_column(Boolean, default=False)
     badges_json: Mapped[str] = mapped_column(Text, default="[]")
+    # Simulated integrity signals. Blank never matches another blank.
+    device_id: Mapped[str] = mapped_column(String(64), default="")
+    phone_prefix: Mapped[str] = mapped_column(String(8), default="")
+    address_cluster: Mapped[str] = mapped_column(String(64), default="")
+    # Masked e-KYC. The full Aadhaar number is never a column.
+    kyc_status: Mapped[str] = mapped_column(String(20), default="")
+    kyc_masked: Mapped[str] = mapped_column(String(20), default="")
+    kyc_name: Mapped[str] = mapped_column(String(120), default="")
+    kyc_year: Mapped[int] = mapped_column(Integer, default=0)
+    kyc_txn: Mapped[str] = mapped_column(String(40), default="")
+    kyc_provider: Mapped[str] = mapped_column(String(40), default="")
 
     user: Mapped[User] = relationship(back_populates="seeker")
     skills: Mapped[list["SeekerSkill"]] = relationship(back_populates="seeker", cascade="all, delete-orphan")
@@ -123,6 +134,10 @@ class EmployerProfile(Base):
     trust_score: Mapped[float] = mapped_column(Float, default=50.0)
     # None until the shop finishes the tier ladder. 0, 1, or 2 after that.
     tier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Simulated integrity signals. Blank never matches another blank.
+    device_id: Mapped[str] = mapped_column(String(64), default="")
+    phone_prefix: Mapped[str] = mapped_column(String(8), default="")
+    address_cluster: Mapped[str] = mapped_column(String(64), default="")
 
     user: Mapped[User] = relationship(back_populates="employer")
     jobs: Mapped[list["Job"]] = relationship(back_populates="employer")
@@ -339,6 +354,10 @@ class Trial(Base):
     employer_comment: Mapped[str] = mapped_column(Text, default="")
     ratings_revealed: Mapped[bool] = mapped_column(Boolean, default=False)
     scores_applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 0 means the pair was excluded. 1 is a full observation. See integrity/weights.py.
+    rating_weight_employer: Mapped[float] = mapped_column(Float, default=1.0)
+    rating_weight_seeker: Mapped[float] = mapped_column(Float, default=1.0)
+    rating_weight_note: Mapped[str] = mapped_column(Text, default="")
     cancel_reason: Mapped[str] = mapped_column(Text, default="")
     no_show_by: Mapped[str] = mapped_column(String(20), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -354,4 +373,64 @@ class TrialEvent(Base):
     to_state: Mapped[str] = mapped_column(String(20))
     action: Mapped[str] = mapped_column(String(40))
     note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RelationshipConflict(Base):
+    """A seeker and an employer who share a simulated device, phone prefix, or address cluster."""
+
+    __tablename__ = "relationship_conflicts"
+    __table_args__ = (UniqueConstraint("seeker_id", "employer_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seeker_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    employer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    reasons: Mapped[str] = mapped_column(String(80), default="")
+    label: Mapped[str] = mapped_column(String(20), default="SIMULATED")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class IntegrityReport(Base):
+    """A person flagged a listing, an employer, or a seeker. The district desk reviews it."""
+
+    __tablename__ = "integrity_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reporter_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    reporter_role: Mapped[str] = mapped_column(String(20))
+    target_type: Mapped[str] = mapped_column(String(20), index=True)
+    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    reason: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    reviewer_id: Mapped[int] = mapped_column(Integer, default=0)
+    reviewer_note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AuditLog(Base):
+    """Append-only note of consent, reports, and desk decisions. No Aadhaar number is written here."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor_id: Mapped[int] = mapped_column(Integer, default=0)
+    action: Mapped[str] = mapped_column(String(40), index=True)
+    entity: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class KycConsent(Base):
+    """Consent for the simulated DigiLocker check. The row has no Aadhaar column."""
+
+    __tablename__ = "kyc_consents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(20))
+    purpose: Mapped[str] = mapped_column(String(40), default="digilocker_ekyc")
+    version: Mapped[str] = mapped_column(String(20), default="kyc-v1")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

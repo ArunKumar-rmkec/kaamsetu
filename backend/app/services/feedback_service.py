@@ -11,6 +11,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.integrity.weights import weights_for_pair
 from app.models import Checkin, Clock, EmployerProfile, Feedback, Hire, Job, SeekerProfile
 from app.scoring.glicko import inflate_rd, rating_to_score, role_benchmark, update as glicko_update
 from app.scoring.kalman import performance_observation, predict, update as kalman_update
@@ -120,34 +121,50 @@ def _apply_scores(db: Session, hire: Hire, employer_rates_seeker: int, seeker_ra
     job = db.scalar(select(Job).options(selectinload(Job.skills)).where(Job.id == hire.job_id))
     if seeker is None or employer is None or job is None:
         return
-    required_levels = [item.min_level for item in job.skills if item.required] or [2]
-    mu_opp, rd_opp = role_benchmark(max(required_levels))
-    mu, rd = glicko_update(seeker.skill_mu, seeker.skill_rd, mu_opp, rd_opp, rating_to_score(employer_rates_seeker))
-    seeker.skill_mu = round(mu, 2)
-    seeker.skill_rd = round(rd, 2)
-    checkins = db.scalars(select(Checkin).where(Checkin.seeker_id == seeker.user_id, Checkin.week == hire.week_hired)).all()
-    ratio = None
-    if checkins:
-        good = sum(1 for item in checkins if item.mood == "good")
-        ratio = good / len(checkins)
-    observation = performance_observation(employer_rates_seeker, ratio)
-    level, velocity, p00, p01, p11 = kalman_update(
-        seeker.potential,
-        seeker.potential_velocity,
-        seeker.potential_p00,
-        seeker.potential_p01,
-        seeker.potential_p11,
-        observation,
-    )
-    seeker.potential = round(level, 2)
-    seeker.potential_velocity = round(velocity, 3)
-    seeker.potential_p00 = p00
-    seeker.potential_p01 = p01
-    seeker.potential_p11 = p11
-    alpha, beta = apply_feedback(employer.trust_alpha, employer.trust_beta, seeker_rates_employer)
-    employer.trust_alpha = alpha
-    employer.trust_beta = beta
-    employer.trust_score = trust_score(alpha, beta)
+    weight = weights_for_pair(db, seeker, employer)
+    if weight.employer_on_seeker > 0:
+        required_levels = [item.min_level for item in job.skills if item.required] or [2]
+        mu_opp, rd_opp = role_benchmark(max(required_levels))
+        mu, rd = glicko_update(
+            seeker.skill_mu,
+            seeker.skill_rd,
+            mu_opp,
+            rd_opp,
+            rating_to_score(employer_rates_seeker),
+            weight=weight.employer_on_seeker,
+        )
+        seeker.skill_mu = round(mu, 2)
+        seeker.skill_rd = round(rd, 2)
+        checkins = db.scalars(select(Checkin).where(Checkin.seeker_id == seeker.user_id, Checkin.week == hire.week_hired)).all()
+        ratio = None
+        if checkins:
+            good = sum(1 for item in checkins if item.mood == "good")
+            ratio = good / len(checkins)
+        observation = performance_observation(employer_rates_seeker, ratio)
+        level, velocity, p00, p01, p11 = kalman_update(
+            seeker.potential,
+            seeker.potential_velocity,
+            seeker.potential_p00,
+            seeker.potential_p01,
+            seeker.potential_p11,
+            observation,
+            weight=weight.employer_on_seeker,
+        )
+        seeker.potential = round(level, 2)
+        seeker.potential_velocity = round(velocity, 3)
+        seeker.potential_p00 = p00
+        seeker.potential_p01 = p01
+        seeker.potential_p11 = p11
+    if weight.seeker_on_employer > 0:
+        alpha, beta = apply_feedback(
+            employer.trust_alpha,
+            employer.trust_beta,
+            seeker_rates_employer,
+            weight=weight.seeker_on_employer,
+        )
+        employer.trust_alpha = alpha
+        employer.trust_beta = beta
+        employer.trust_score = trust_score(alpha, beta)
 
 
 def record_checkin(db: Session, seeker: SeekerProfile, mood: str, note: str, week: int, day: int) -> Checkin:

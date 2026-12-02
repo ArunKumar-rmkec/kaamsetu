@@ -9,6 +9,7 @@ from app.config import CORS_ORIGINS
 from app.db import engine
 from app.models import Base
 from app.routers.api import router
+from app.routers.integrity_api import router as integrity_router
 
 app = FastAPI(title="KaamSetu", version="0.2.0")
 # A wildcard origin cannot send cookies. A public HTTPS host sets KAAMSETU_CORS_ORIGINS
@@ -27,3 +28,4 @@ app.add_middleware(
 def _startup() -> None:
     Base.metadata.create_all(engine)
 app.include_router(router)
+app.include_router(integrity_router)

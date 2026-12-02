@@ -60,6 +60,7 @@ export default function ProfilePage() {
     { href: "/seeker", label: t("matches") },
     { href: "/seeker/trials", label: t("trials") },
     { href: "/seeker/profile", label: t("profile") },
+    { href: "/seeker/kyc", label: t("kyc") },
     { href: "/seeker/week", label: t("week") },
     { href: "/seeker/chat", label: t("chat") },
   ];
@@ -93,6 +94,20 @@ export default function ProfilePage() {
             <div className="mt-2">
               <Reasons items={me.profile.reasons.potential} />
             </div>
+          </section>
+          <section className="rounded-3xl border border-line bg-card p-4">
+            <h2 className="font-display text-xl">{t("kyc")}</h2>
+            <p className="text-xs text-ink/50">அடையாள சரிபார்ப்பு · Simulated DigiLocker · உருவக டிஜிலாக்கர்</p>
+            {me.profile.kyc_status === "verified" ? (
+              <p className="mt-2 text-sm font-semibold text-green">
+                ID verified · {me.profile.kyc_masked} · {me.profile.kyc_label}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-ink/70">Not verified yet. The full Aadhaar number is never stored.</p>
+            )}
+            <Button asChild className="mt-3" size="sm">
+              <Link href="/seeker/kyc">{lang === "ta" ? "சரிபார்ப்பு" : "Open the check"}</Link>
+            </Button>
           </section>
           <section className="rounded-3xl border border-line bg-card p-4">
             <h2 className="font-display text-xl">{t("badges")}</h2>

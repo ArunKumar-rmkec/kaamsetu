@@ -10,6 +10,14 @@ import type { SessionUser } from "@/lib/types";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+function deviceId() {
+  const existing = localStorage.getItem("ks_device");
+  if (existing) return existing;
+  const created = `browser-${crypto.randomUUID?.() ?? String(Date.now())}`;
+  localStorage.setItem("ks_device", created);
+  return created;
+}
+
 const DEMOS = [
   { role: "seeker", phone: "9840011101", name: "Priya Selvam", company: "" },
   { role: "seeker", phone: "9840011104", name: "Kavya Ramasamy", company: "" },
@@ -44,7 +52,7 @@ function LoginForm() {
     try {
       const result = await api<{ token: string; user: SessionUser }>("/api/auth/verify-otp", {
         method: "POST",
-        body: { phone, otp, role, name, company_name: company, district_id: district },
+        body: { phone, otp, role, name, company_name: company, district_id: district, device_id: deviceId() },
       });
       localStorage.setItem("ks_token", result.token);
       setUser(result.user);
@@ -64,6 +72,7 @@ function LoginForm() {
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-green">{t("simulated")}</p>
       <h1 className="mt-2 font-display text-4xl">{role === "seeker" ? t("seeker") : role === "employer" ? t("employer") : t("official")}</h1>
       <p className="mt-2 text-sm text-ink/70">OTP: demo code, no SMS. The mock code is {meta?.otp_hint ?? "123456"}. Population is a SIMULATED Thanjavur district.</p>
+      <p className="mt-1 text-xs text-ink/50">Prototype device id is stored in this browser. சாதன எண் இந்த உலாவியில் உருவகமாக சேமிக்கப்படுகிறது.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {DEMOS.filter((item) => item.role === role).map((item) => (
           <button

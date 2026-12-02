@@ -1,6 +1,7 @@
 "use client";
 
 import { Band, DistrictText, FitBar, Notice, Reasons, Shell, Stamp } from "@/components/bits";
+import { ReportButton } from "@/components/ReportButton";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/i18n";
@@ -78,6 +79,9 @@ export default function CandidatesPage() {
               ) : null}
               <Band band={row.skill_band} />
               <Band band={row.potential_band} />
+              {row.id_verified ? (
+                <span className="rounded-full bg-green/15 px-2 py-1 text-xs font-bold text-green">ID verified · Simulated DigiLocker</span>
+              ) : null}
               <span className="rounded-full bg-paper px-2 py-1 text-xs font-semibold">{row.distance_km} km</span>
             </div>
             <ul className="mt-3 text-sm">
@@ -100,6 +104,7 @@ export default function CandidatesPage() {
               {row.status === "interested" ? <p className="text-sm text-ink/60">{t("waiting")} for the seeker.</p> : null}
               {row.status === "accepted" ? <Button onClick={() => act(row.match_id, "hire")}>{t("hire")}</Button> : null}
             </div>
+            <ReportButton targetType="seeker" matchId={row.match_id} />
           </article>
         ))}
         {!rows.length ? <p className="text-sm text-ink/60">No one is allocated to this opening. Flagged listings are kept off the feed.</p> : null}

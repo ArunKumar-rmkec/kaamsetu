@@ -129,6 +129,34 @@ def seed(reset: bool = False) -> None:
         seekers = [_demo_seeker(db), _demo_fresher(db)]
         for index in range(198):
             seekers.append(_random_seeker(db, rng, index))
+        from app.integrity.signals import scan_conflicts, stamp_simulated_signals
+        from app.models import AuditLog, IntegrityReport
+
+        planted = stamp_simulated_signals(db)
+        conflict_rows = scan_conflicts(db)
+        fresher = db.scalar(select(User).where(User.phone == DEMO_FRESHER_PHONE))
+        flagged_job = next((job for job in jobs if job.verification_status == "flagged"), None)
+        if fresher is not None and flagged_job is not None:
+            report = IntegrityReport(
+                reporter_id=fresher.id,
+                reporter_role="seeker",
+                target_type="listing",
+                target_id=flagged_job.id,
+                reason="fake_listing",
+                note="SIMULATED seed report. The workplace video did not match the listing.",
+                status="open",
+            )
+            db.add(report)
+            db.flush()
+            db.add(
+                AuditLog(
+                    actor_id=fresher.id,
+                    action="report_filed",
+                    entity="integrity_report",
+                    entity_id=report.id,
+                    detail="SIMULATED seed",
+                )
+            )
         db.commit()
 
         summary = run_matching(db, week=2)
@@ -144,6 +172,8 @@ def seed(reset: bool = False) -> None:
                     "seekers": len(seekers),
                     "employers": len(employers),
                     "jobs": len(jobs),
+                    "relationship_conflicts": len(conflict_rows),
+                    "integrity_signals": planted,
                     "matching": summary,
                     "demo": {
                         "seeker": DEMO_SEEKER_PHONE,

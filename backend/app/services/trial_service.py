@@ -13,6 +13,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.integrity.weights import weights_for_pair
 from app.models import ConsentEvent, EmployerProfile, Job, Match, SeekerProfile, Trial, TrialEvent, utcnow
 from app.scoring.glicko import rating_to_score, role_benchmark, update as glicko_update
 from app.scoring.kalman import performance_observation, update as kalman_update
@@ -192,6 +193,8 @@ def view(trial: Trial, viewer_role: str, job_title: str = "", counterpart: str =
         "job_title": job_title,
         "counterpart": counterpart,
         "scores_applied": trial.scores_applied,
+        "rating_weight_note": trial.rating_weight_note,
+        "scores_excluded": bool(trial.scores_applied and trial.rating_weight_note.startswith("excluded:")),
         "label": "TEST MODE",
     }
 
@@ -213,36 +216,49 @@ def _apply_scores(db: Session, trial: Trial) -> None:
         return
     if trial.employer_rating is None or trial.seeker_rating is None:
         return
-    required_levels = [item.min_level for item in job.skills if item.required] or [2]
-    mu_opp, rd_opp = role_benchmark(max(required_levels))
-    mu, rd = glicko_update(
-        seeker.skill_mu,
-        seeker.skill_rd,
-        mu_opp,
-        rd_opp,
-        rating_to_score(trial.employer_rating),
-    )
-    seeker.skill_mu = round(mu, 2)
-    seeker.skill_rd = round(rd, 2)
-    ratio = min(trial.seeker_checkins, trial.days) / trial.days if trial.days else None
-    observation = performance_observation(trial.employer_rating, ratio)
-    level, velocity, p00, p01, p11 = kalman_update(
-        seeker.potential,
-        seeker.potential_velocity,
-        seeker.potential_p00,
-        seeker.potential_p01,
-        seeker.potential_p11,
-        observation,
-    )
-    seeker.potential = round(level, 2)
-    seeker.potential_velocity = round(velocity, 3)
-    seeker.potential_p00 = p00
-    seeker.potential_p01 = p01
-    seeker.potential_p11 = p11
-    alpha, beta = apply_feedback(employer.trust_alpha, employer.trust_beta, trial.seeker_rating)
-    employer.trust_alpha = alpha
-    employer.trust_beta = beta
-    employer.trust_score = trust_score(alpha, beta)
+    weight = weights_for_pair(db, seeker, employer)
+    trial.rating_weight_employer = weight.employer_on_seeker
+    trial.rating_weight_seeker = weight.seeker_on_employer
+    trial.rating_weight_note = weight.note
+    if weight.employer_on_seeker > 0:
+        required_levels = [item.min_level for item in job.skills if item.required] or [2]
+        mu_opp, rd_opp = role_benchmark(max(required_levels))
+        mu, rd = glicko_update(
+            seeker.skill_mu,
+            seeker.skill_rd,
+            mu_opp,
+            rd_opp,
+            rating_to_score(trial.employer_rating),
+            weight=weight.employer_on_seeker,
+        )
+        seeker.skill_mu = round(mu, 2)
+        seeker.skill_rd = round(rd, 2)
+        ratio = min(trial.seeker_checkins, trial.days) / trial.days if trial.days else None
+        observation = performance_observation(trial.employer_rating, ratio)
+        level, velocity, p00, p01, p11 = kalman_update(
+            seeker.potential,
+            seeker.potential_velocity,
+            seeker.potential_p00,
+            seeker.potential_p01,
+            seeker.potential_p11,
+            observation,
+            weight=weight.employer_on_seeker,
+        )
+        seeker.potential = round(level, 2)
+        seeker.potential_velocity = round(velocity, 3)
+        seeker.potential_p00 = p00
+        seeker.potential_p01 = p01
+        seeker.potential_p11 = p11
+    if weight.seeker_on_employer > 0:
+        alpha, beta = apply_feedback(
+            employer.trust_alpha,
+            employer.trust_beta,
+            trial.seeker_rating,
+            weight=weight.seeker_on_employer,
+        )
+        employer.trust_alpha = alpha
+        employer.trust_beta = beta
+        employer.trust_score = trust_score(alpha, beta)
     trial.scores_applied = True
 
 

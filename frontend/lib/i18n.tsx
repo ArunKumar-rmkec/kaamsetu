@@ -121,6 +121,8 @@ const copy = {
     voucherLog: "Voucher log",
     revoke: "Revoke",
     simulatedBanner: "Simulated",
+    kyc: "ID check",
+    integrity: "Integrity",
   },
   ta: {
     app: "காம்சேது",
@@ -238,6 +240,8 @@ const copy = {
     voucherLog: "உறுதிப் பதிவு",
     revoke: "திரும்பப் பெறு",
     simulatedBanner: "உருவகம்",
+    kyc: "அடையாள சரிபார்ப்பு",
+    integrity: "நேர்மை",
   },
 } as const;
 

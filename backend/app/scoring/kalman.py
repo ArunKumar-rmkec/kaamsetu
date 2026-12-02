@@ -47,14 +47,26 @@ def update(
     p01: float,
     p11: float,
     observation: float,
+    weight: float = 1.0,
 ) -> tuple[float, float, float, float, float]:
-    """Measurement update. H = [1, 0], so only level is observed."""
+    """Measurement update. H = [1, 0], so only level is observed.
+
+    weight 1 keeps the original Kalman gain. weight 0 skips the update.
+    A value in between scales the gain, so a low-trust rater moves the
+    level and the covariance less.
+    """
+    weight = min(1.0, max(0.0, float(weight)))
+    if weight == 0.0:
+        return level, velocity, p00, p01, p11
     observation = _clamp_level(observation)
     # y = z - H x; S = H P H^T + R = p00 + R
     innovation = observation - level
     s = p00 + R_MEAS
     k0 = p00 / s
     k1 = p01 / s
+    if weight != 1.0:
+        k0 *= weight
+        k1 *= weight
     level_u = _clamp_level(level + k0 * innovation)
     velocity_u = _clamp_velocity(velocity + k1 * innovation)
     # Joseph-free covariance: (I - K H) P

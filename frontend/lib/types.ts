@@ -60,6 +60,10 @@ export type SeekerMe = {
     badges: Badge[];
     reasons: { skill: Reason[]; potential: Reason[] };
     photo: string;
+    kyc_status?: string;
+    kyc_masked?: string;
+    kyc_year?: number;
+    kyc_label?: string;
   };
 };
 
@@ -82,6 +86,8 @@ export type MatchCard = {
   ring?: number;
   ring_label?: string;
   first_job?: boolean;
+  job_id?: number;
+  employer_id?: number;
   trial_days?: number;
   trial_daily_wage?: number;
   hiring_radius_km?: number;
@@ -110,6 +116,7 @@ export type Candidate = {
   ring?: number;
   ring_label?: string;
   first_job?: boolean;
+  id_verified?: boolean;
   name?: string;
   phone?: string;
   age?: number;

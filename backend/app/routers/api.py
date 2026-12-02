@@ -207,6 +207,8 @@ def verify_otp(body: OtpVerify, db: Session = Depends(_db)):
                     lat=lat,
                     lng=lng,
                     priority_radius_km=10,
+                    phone_prefix=_prefix(phone),
+                    device_id=(body.device_id or "")[:64],
                 )
             )
         elif body.role == "employer":
@@ -218,12 +220,16 @@ def verify_otp(body: OtpVerify, db: Session = Depends(_db)):
                     lat=lat,
                     lng=lng,
                     priority_radius_km=10,
+                    phone_prefix=_prefix(phone),
+                    device_id=(body.device_id or "")[:64],
                 )
             )
         db.commit()
         db.refresh(user)
-    elif body.name.strip():
-        user.name = body.name.strip()
+    else:
+        if body.name.strip():
+            user.name = body.name.strip()
+        _touch_device(db, user, body.device_id)
         db.commit()
     return {"token": user.token, "user": {"id": user.id, "name": user.name, "phone": user.phone, "role": user.role}}
 
@@ -1161,6 +1167,27 @@ def _as_bool(value: str | bool) -> bool:
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _prefix(phone: str) -> str:
+    from app.integrity.signals import prefix_of
+
+    return prefix_of(phone)
+
+
+def _touch_device(db: Session, user: User, device_id: str) -> None:
+    cleaned = (device_id or "").strip()[:64]
+    if not cleaned or user.role not in ("seeker", "employer"):
+        return
+    if user.role == "seeker":
+        profile = db.get(SeekerProfile, user.id)
+    else:
+        profile = db.get(EmployerProfile, user.id)
+    if profile is None:
+        return
+    profile.device_id = cleaned
+    if not profile.phone_prefix:
+        profile.phone_prefix = _prefix(user.phone)
 
 
 def _phone(value: str) -> str:

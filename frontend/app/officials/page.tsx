@@ -1,6 +1,7 @@
 "use client";
 
 import { Notice, Shell, Stamp } from "@/components/bits";
+import { FairnessV2 } from "@/components/FairnessV2";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/i18n";
@@ -96,6 +97,7 @@ export default function OfficialsPage() {
 
   const nav = [
     { href: "/officials", label: t("fairness") },
+    { href: "/officials#integrity", label: t("integrity") },
     { href: "/officials", label: t("flagged") },
   ];
 
@@ -213,6 +215,7 @@ export default function OfficialsPage() {
             ))}
           </div>
           {data.latest_simulation ? <Compare report={data.latest_simulation} /> : <p className="mt-6 text-sm text-ink/60">The four-week comparison has not been run in this database yet.</p>}
+          <FairnessV2 />
         </>
       ) : null}
     </Shell>

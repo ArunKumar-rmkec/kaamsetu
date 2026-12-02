@@ -35,20 +35,33 @@ def update(
     mu_opp: float,
     rd_opp: float,
     score: float,
+    weight: float = 1.0,
 ) -> tuple[float, float]:
     """Apply one Glicko-1 update.
 
     score is in [0, 1]. Returns (mu, rd). RD passed in should already include
     any inactivity inflation the caller wants applied.
+
+    weight is the rater's evidence weight in [0, 1]. 1 is a full observation
+    and uses the original formula. 0 leaves mu and RD unchanged. A value in
+    between scales the observation variance and the score residual together,
+    which is one fractional game.
     """
+    weight = min(1.0, max(0.0, float(weight)))
+    if weight == 0.0:
+        return mu, rd
     score = min(1.0, max(0.0, score))
     expect = expected_score(mu, mu_opp, rd_opp)
     # Keep the variance term defined if a rating collapses to 0 or 1.
     expect = min(1 - 1e-6, max(1e-6, expect))
     gg = g(rd_opp)
     d_squared = 1.0 / (Q * Q * gg * gg * expect * (1.0 - expect))
-    precision = (1.0 / (rd * rd)) + (1.0 / d_squared)
-    mu_new = mu + (Q / precision) * gg * (score - expect)
+    if weight == 1.0:
+        precision = (1.0 / (rd * rd)) + (1.0 / d_squared)
+        mu_new = mu + (Q / precision) * gg * (score - expect)
+    else:
+        precision = (1.0 / (rd * rd)) + (weight / d_squared)
+        mu_new = mu + (Q / precision) * gg * weight * (score - expect)
     rd_new = math.sqrt(1.0 / precision)
     return mu_new, rd_new
 

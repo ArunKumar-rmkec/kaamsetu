@@ -17,6 +17,7 @@ class OtpVerify(BaseModel):
     name: str = ""
     company_name: str = ""
     district_id: str = "thanjavur"
+    device_id: str = ""
 
 
 class SkillIn(BaseModel):

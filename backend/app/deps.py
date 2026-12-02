@@ -115,6 +115,10 @@ def seeker_payload(user: User, profile: SeekerProfile, reasons: dict | None = No
             "badges": load_json(profile.badges_json, []),
             "reasons": reasons or {"skill": [], "potential": []},
             "photo": "placeholder",
+            "kyc_status": profile.kyc_status,
+            "kyc_masked": profile.kyc_masked if profile.kyc_status == "verified" else "",
+            "kyc_year": profile.kyc_year if profile.kyc_status == "verified" else 0,
+            "kyc_label": "Simulated DigiLocker" if profile.kyc_status == "verified" else "",
         },
         "skills": skills,
         "answers": [

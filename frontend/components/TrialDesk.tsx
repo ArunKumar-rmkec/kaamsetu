@@ -23,6 +23,8 @@ export type TrialRow = {
   job_title: string;
   counterpart: string;
   scores_applied: boolean;
+  scores_excluded?: boolean;
+  rating_weight_note?: string;
   cancel_reason: string;
   no_show_by: string;
   label: string;
@@ -109,7 +111,11 @@ export function TrialDesk({ role }: { role: "seeker" | "employer" }) {
             {row.ratings_revealed ? (
               <p className="mt-2 text-sm">
                 Your rating {row.my_rating} · their rating {row.their_rating}
-                {row.scores_applied ? " · Skill and Employer Trust updated" : ""}
+                {row.scores_excluded
+                  ? " · Scores were not moved: relationship conflict."
+                  : row.scores_applied
+                    ? " · Skill and Employer Trust updated"
+                    : ""}
               </p>
             ) : row.my_rating ? (
               <p className="mt-2 text-sm">Your rating is filed. Theirs stays hidden until they rate.</p>

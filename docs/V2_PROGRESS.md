@@ -1,6 +1,6 @@
 # KaamSetu v2 progress
 
-PR #1 (rings and paid trial days) is on main. This step adds the shop tier ladder, the voucher log, and the demo reset. Voice, WhatsApp, IVR, and e-KYC are not in this build.
+Rings, paid trial days, the shop tier ladder, and the voucher log are on main. This step adds integrity checks, a simulated DigiLocker flow, and fairness dashboard v2. Voice, WhatsApp, and IVR are not in this build.
 
 ## Done
 
@@ -23,9 +23,17 @@ PR #1 (rings and paid trial days) is on main. This step adds the shop tier ladde
 - Trial wages and the advance-day control. Banner: TEST MODE · no real money moves.
 - Workplace video tags stay the mock unless a vision key is set.
 
+## Integrity, masked e-KYC, fairness desk v2
+
+- Relationship conflicts: the same device id, the same 6-digit phone prefix, or the same address cluster. Blank values do not match. Flagged pairs can still rate, and those ratings do not move Skill, Potential, or Employer Trust. The desk lists the pairs. The seed plants three simulated pairs. The rule is in `docs/INTEGRITY.md`.
+- Rating weight: low employer trust (score under 55) and a new seeker (Skill RD still at least 300) or a flagged seeker account count at half weight. A new and flagged seeker is 0.25. A conflict is 0. Weekly checkpoints use the same rule.
+- Report button on a listing, an employer, and a seeker. The district desk can filter the queue and mark a row reviewed or actioned with a note. Each step is an audit row.
+- Masked Aadhaar is a Simulated DigiLocker flow. Consent is logged. Stored fields are the mask `XXXX-XXXX-1234`, the name, and the year of birth. There is no full Aadhaar column. A verified seeker gets a badge. Withdrawal deletes it.
+- Fairness dashboard v2 on `/officials` counts ring coverage, fresher share of matches and hires, exposure Gini, trial outcomes, the integrity queue, and employer tier counts from the `tier` column. Reach-out consent is counted only when those rows exist. This database has none, so the panel says so and does not invent a rate.
+
 ## Not built
 
-Voice, telephony, WhatsApp, missed-call IVR, e-KYC, LangGraph, a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app.
+Voice, telephony, WhatsApp, missed-call IVR, the optional Police Verified badge, LangGraph, a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app.
 
 ## How to run
 

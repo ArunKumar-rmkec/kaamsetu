@@ -138,7 +138,7 @@ export function Shell({
         <div className={cn("mx-auto flex", wide ? "max-w-6xl" : "max-w-3xl")}>
           {nav.map((item) => (
             <Link
-              key={item.href}
+              key={`${item.href}-${item.label}`}
               href={item.href}
               className={cn(
                 "flex-1 px-2 py-3 text-center text-xs font-semibold",

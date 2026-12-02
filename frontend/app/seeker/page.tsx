@@ -1,6 +1,7 @@
 "use client";
 
 import { DistrictText, FitBar, Notice, Reasons, Shell, Stamp, StatusBadge } from "@/components/bits";
+import { ReportButton } from "@/components/ReportButton";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/i18n";
@@ -50,6 +51,7 @@ export default function SeekerMatches() {
     { href: "/seeker", label: t("matches") },
     { href: "/seeker/trials", label: t("trials") },
     { href: "/seeker/profile", label: t("profile") },
+    { href: "/seeker/kyc", label: t("kyc") },
     { href: "/seeker/week", label: t("week") },
     { href: "/seeker/chat", label: t("chat") },
   ];
@@ -133,6 +135,8 @@ export default function SeekerMatches() {
               </div>
             ) : null}
             {match.status === "allocated" ? <p className="mt-3 text-sm text-ink/60">{t("waiting")} — the employer has not asked yet. Your name stays hidden. The radius sets order, never exclusion.</p> : null}
+            {match.job_id ? <ReportButton targetType="listing" targetId={match.job_id} /> : null}
+            {match.employer_id ? <ReportButton targetType="employer" targetId={match.employer_id} /> : null}
             {match.trial ? (
               <p className="mt-3 text-sm">
                 <Link href="/seeker/trials" className="font-semibold text-green">
