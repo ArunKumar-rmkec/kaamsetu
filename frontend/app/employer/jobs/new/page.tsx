@@ -21,7 +21,11 @@ export default function NewJobPage() {
   const [form, setForm] = useState({
     title: "Sewing machine operator",
     sector: "garments",
-    district_id: "coimbatore",
+    district_id: "thanjavur",
+    hiring_radius_km: 10,
+    trial_days: 2,
+    trial_daily_wage: 600,
+    place_id: "thanjavur",
     description: "Day-shift stitching on a single-needle machine. Close supervision for the first month.",
     salary_min: 14000,
     salary_max: 16000,
@@ -79,6 +83,7 @@ export default function NewJobPage() {
 
   const nav = [
     { href: "/employer", label: t("jobs") },
+    { href: "/employer/trials", label: t("trials") },
     { href: "/employer/verify", label: t("trust") },
     { href: "/employer/jobs/new", label: t("postJob") },
     { href: "/employer/hires", label: t("hires") },
@@ -135,6 +140,31 @@ export default function NewJobPage() {
         <Field label={t("openings")}>
           <Input type="number" value={form.openings} onChange={(event) => setForm({ ...form, openings: Number(event.target.value) })} />
         </Field>
+        <Field label="Place (real pin, simulated shop)">
+          <select className="h-12 w-full rounded-2xl border border-line bg-card px-3" value={form.place_id} onChange={(event) => setForm({ ...form, place_id: event.target.value })}>
+            {(meta?.places ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {lang === "ta" ? item.name_ta : item.name_en}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Label>{t("radius")}</Label>
+        <p className="text-xs text-ink/60">Sets order, never exclusion. Ring 1 is inside both radii.</p>
+        <div className="grid grid-cols-3 gap-2">
+          {[5, 10, 20].map((km) => (
+            <Choice key={km} active={form.hiring_radius_km === km} onClick={() => setForm({ ...form, hiring_radius_km: km })}>
+              {km} km
+            </Choice>
+          ))}
+        </div>
+        <Field label="Paid trial days">
+          <Input type="number" min={0} max={3} value={form.trial_days} onChange={(event) => setForm({ ...form, trial_days: Number(event.target.value) })} />
+        </Field>
+        <Field label="Trial daily wage (test mode)">
+          <Input type="number" value={form.trial_daily_wage} onChange={(event) => setForm({ ...form, trial_daily_wage: Number(event.target.value) })} />
+        </Field>
+        <p className="text-xs font-semibold text-clay">{t("testMode")}</p>
         <Label>{t("shift")}</Label>
         <div className="grid grid-cols-3 gap-2">
           {["day", "rotating", "night"].map((item) => (

@@ -125,6 +125,30 @@ QUESTIONS: list[dict] = [
     },
 ]
 
+# Real town coordinates used by the synthetic Thanjavur seed and the place picker.
+# The people and jobs are simulated. The coordinates are not.
+PLACES: list[dict] = [
+    {"id": "thanjavur", "district_id": "thanjavur", "name_en": "Thanjavur", "name_ta": "தஞ்சாவூர்", "lat": 10.7870, "lng": 79.1378},
+    {"id": "kumbakonam", "district_id": "thanjavur", "name_en": "Kumbakonam", "name_ta": "கும்பகோணம்", "lat": 10.9602, "lng": 79.3845},
+    {"id": "pattukkottai", "district_id": "thanjavur", "name_en": "Pattukkottai", "name_ta": "பட்டுக்கோட்டை", "lat": 10.4236, "lng": 79.3195},
+    {"id": "thiruvaiyaru", "district_id": "thanjavur", "name_en": "Thiruvaiyaru", "name_ta": "திருவையாறு", "lat": 10.8845, "lng": 79.1036},
+    {"id": "papanasam", "district_id": "thanjavur", "name_en": "Papanasam", "name_ta": "பாபநாசம்", "lat": 10.9266, "lng": 79.2694},
+    {"id": "orathanadu", "district_id": "thanjavur", "name_en": "Orathanadu", "name_ta": "ஒரத்தநாடு", "lat": 10.6167, "lng": 79.2667},
+    {"id": "thiruvidaimarudur", "district_id": "thanjavur", "name_en": "Thiruvidaimarudur", "name_ta": "திருவிடைமருதூர்", "lat": 10.9953, "lng": 79.4528},
+    {"id": "budalur", "district_id": "thanjavur", "name_en": "Budalur", "name_ta": "பூதலூர்", "lat": 10.7833, "lng": 78.9833},
+    {"id": "vallam", "district_id": "thanjavur", "name_en": "Vallam", "name_ta": "வல்லம்", "lat": 10.7167, "lng": 79.0833},
+    {"id": "needamangalam", "district_id": "thanjavur", "name_en": "Needamangalam", "name_ta": "நீடாமங்கலம்", "lat": 10.7717, "lng": 79.4183},
+    {"id": "peravurani", "district_id": "thanjavur", "name_en": "Peravurani", "name_ta": "பேராவூரணி", "lat": 10.2900, "lng": 79.2010},
+    {"id": "trichy", "district_id": "trichy", "name_en": "Tiruchirappalli", "name_ta": "திருச்சி", "lat": 10.7905, "lng": 78.7047},
+    {"id": "srirangam", "district_id": "trichy", "name_en": "Srirangam", "name_ta": "ஸ்ரீரங்கம்", "lat": 10.8620, "lng": 78.6900},
+    {"id": "lalgudi", "district_id": "trichy", "name_en": "Lalgudi", "name_ta": "லால்குடி", "lat": 10.8720, "lng": 78.8190},
+    {"id": "namakkal", "district_id": "namakkal", "name_en": "Namakkal", "name_ta": "நாமக்கல்", "lat": 11.2194, "lng": 78.1677},
+    {"id": "rasipuram", "district_id": "namakkal", "name_en": "Rasipuram", "name_ta": "ராசிபுரம்", "lat": 11.4610, "lng": 78.1860},
+    {"id": "tirunelveli", "district_id": "tirunelveli", "name_en": "Tirunelveli", "name_ta": "திருநெல்வேலி", "lat": 8.7139, "lng": 77.7567},
+]
+
+PLACE_BY_ID = {item["id"]: item for item in PLACES}
+
 SECTORS = [
     {"id": "garments", "en": "Garments", "ta": "ஆடை"},
     {"id": "auto", "en": "Auto components", "ta": "வாகன உதிரிபாகங்கள்"},

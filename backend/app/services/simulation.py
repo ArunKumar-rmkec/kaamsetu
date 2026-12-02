@@ -13,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Job, SeekerProfile
-from app.scoring.allocate import allocate
+from app.config import FRESHER_MIN_SHARE, SEEKER_CAP
+from app.scoring.allocate import allocate, allocate_rings
 from app.scoring.metrics import gini, summarise_exposure
 from app.services.matching_service import build_population_edges
 
@@ -24,7 +25,7 @@ def simulate_four_weeks(db: Session, seed: int = 7) -> dict:
     kaamsetu = _run_arm(seekers, jobs, mode="kaamsetu", seed=seed)
     return {
         "label": "SIMULATED",
-        "disclaimer": "Synthetic Tamil Nadu population. This does not call a live labour exchange or change stored profiles.",
+        "disclaimer": "SIMULATED synthetic Thanjavur district. This does not call a live labour exchange or change stored profiles.",
         "weeks": 4,
         "seekers": len(seekers),
         "jobs": len(jobs),
@@ -51,9 +52,24 @@ def _run_arm(seekers: list[dict], jobs: list[dict], mode: str, seed: int) -> dic
     for week in range(1, 5):
         rows, _ = build_population_edges(people, [{**job, "openings": openings[job["id"]], "filled": 0} for job in jobs])
         score_key = "final_score" if mode == "kaamsetu" else "relevance"
-        edges = [(row["seeker_id"], row["job_id"], row[score_key]) for row in rows if openings.get(row["job_id"], 0) > 0]
         job_caps = {job_id: seats for job_id, seats in openings.items()}
-        chosen = allocate(edges, job_caps, mode=mode, seeker_cap=3)
+        if mode == "kaamsetu":
+            edges = [
+                (row["seeker_id"], row["job_id"], row["final_score"], int(row["ring"]))
+                for row in rows
+                if openings.get(row["job_id"], 0) > 0 and row.get("ring")
+            ]
+            freshers = {row["seeker_id"] for row in rows if row.get("first_time")}
+            chosen = allocate_rings(
+                edges,
+                job_caps,
+                seeker_cap=SEEKER_CAP,
+                fresher_ids=freshers,
+                fresher_min_share=FRESHER_MIN_SHARE,
+            )
+        else:
+            edges = [(row["seeker_id"], row["job_id"], row[score_key]) for row in rows if openings.get(row["job_id"], 0) > 0]
+            chosen = allocate(edges, job_caps, mode=mode, seeker_cap=SEEKER_CAP)
         by_pair = {(row["seeker_id"], row["job_id"]): row for row in rows}
         for seeker_id, job_id in chosen:
             exposure[seeker_id] = exposure.get(seeker_id, 0) + 1
@@ -144,6 +160,10 @@ def _snapshot(db: Session) -> tuple[list[dict], list[dict]]:
                 "team_size": seeker.team_size,
                 "expected_wage": seeker.expected_wage,
                 "skills": {item.code: item.level for item in seeker.skills},
+                "lat": seeker.lat,
+                "lng": seeker.lng,
+                "priority_radius_km": seeker.priority_radius_km,
+                "outside_zone_ok": seeker.outside_zone_ok,
                 "skill_rd": seeker.skill_rd,
                 "checkin_streak": seeker.checkin_streak,
                 "assessment_done": seeker.assessment_done,
@@ -180,6 +200,9 @@ def _snapshot(db: Session) -> tuple[list[dict], list[dict]]:
                 "negotiation_high": job.negotiation_high,
                 "hike_pct": job.hike_pct,
                 "perks_present": bool(job.perks.strip()),
+                "lat": job.lat,
+                "lng": job.lng,
+                "hiring_radius_km": job.hiring_radius_km,
                 "will_train": job.will_train,
                 "skills": [{"code": item.code, "min_level": item.min_level, "required": item.required} for item in job.skills],
             }

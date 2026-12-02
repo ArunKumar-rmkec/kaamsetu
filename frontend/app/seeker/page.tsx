@@ -48,6 +48,7 @@ export default function SeekerMatches() {
 
   const nav = [
     { href: "/seeker", label: t("matches") },
+    { href: "/seeker/trials", label: t("trials") },
     { href: "/seeker/profile", label: t("profile") },
     { href: "/seeker/week", label: t("week") },
     { href: "/seeker/chat", label: t("chat") },
@@ -57,7 +58,7 @@ export default function SeekerMatches() {
     <Shell nav={nav} role="seeker">
       <div className="mb-4 flex items-end justify-between">
         <div>
-          <Stamp>{me?.clock.label ?? t("simulated")}</Stamp>
+          <Stamp>SIMULATED · synthetic Thanjavur district</Stamp>
           <h1 className="mt-2 font-display text-4xl">{me ? me.user.name.split(" ")[0] : t("matches")}</h1>
           {me ? (
             <p className="text-sm text-ink/60">
@@ -90,6 +91,12 @@ export default function SeekerMatches() {
               {inr(match.salary_min)}–{inr(match.salary_max)}
             </p>
             <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              {match.ring ? (
+                <span className="rounded-full bg-green px-2 py-1 text-paper">
+                  {match.ring_label || `Ring ${match.ring}`}
+                  {match.first_job ? " · first job" : ""}
+                </span>
+              ) : null}
               <span className="inline-flex items-center gap-1 rounded-full bg-paper px-2 py-1">
                 {match.shift === "night" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
                 {match.shift}
@@ -124,7 +131,14 @@ export default function SeekerMatches() {
                 </Button>
               </div>
             ) : null}
-            {match.status === "allocated" ? <p className="mt-3 text-sm text-ink/60">{t("waiting")} — the employer has not asked yet. Your name stays hidden.</p> : null}
+            {match.status === "allocated" ? <p className="mt-3 text-sm text-ink/60">{t("waiting")} — the employer has not asked yet. Your name stays hidden. The radius sets order, never exclusion.</p> : null}
+            {match.trial ? (
+              <p className="mt-3 text-sm">
+                <Link href="/seeker/trials" className="font-semibold text-green">
+                  Trial · {match.trial.state.replaceAll("_", " ")} · {match.trial.payment_label}
+                </Link>
+              </p>
+            ) : null}
           </article>
         ))}
       </div>

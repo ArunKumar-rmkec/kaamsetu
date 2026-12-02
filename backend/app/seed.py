@@ -1,8 +1,11 @@
-"""Synthetic Tamil Nadu population. Random(42) keeps every reseed identical.
+"""Synthetic Thanjavur district. Random(42) keeps every reseed identical.
 
-Demo sign-in (mock OTP 123456):
-  seeker   9840011101  Priya Selvam, Annamalai's shop floor
-  employer 9840022202  Annamalai Textiles, Coimbatore
+The people, shops and wages are SIMULATED. Town coordinates are real.
+
+Demo sign-in (mock OTP 123456, no SMS):
+  seeker   9840011101  Priya Selvam, Thanjavur
+  fresher  9840011104  Kavya Ramasamy, Peravurani, first job, Ring 1
+  employer 9840022202  Annamalai Textiles, Thanjavur
   official 9840033303  District employment desk
 """
 
@@ -20,7 +23,8 @@ from sqlalchemy.orm import selectinload
 
 from app.agents.employer_verification import verify
 from app.agents.listing import claims_from_job, compare, mock_tags
-from app.catalog import DISTRICTS, TAXONOMY
+from app.catalog import PLACES, TAXONOMY
+from app.scoring.geo import haversine_km
 from app.config import UPLOAD_DIR
 from app.db import SessionLocal, engine
 from app.models import (
@@ -44,8 +48,13 @@ from app.services.feedback_service import award_for_events, mark_hired_badge
 from app.services.matching_service import run_matching
 
 DEMO_SEEKER_PHONE = "9840011101"
+DEMO_FRESHER_PHONE = "9840011104"
 DEMO_EMPLOYER_PHONE = "9840022202"
 DEMO_OFFICIAL_PHONE = "9840033303"
+
+# Peravurani is kept clear so the fresher demo is a real Ring 1 allocation, not a planted row.
+TRIAL_LAT, TRIAL_LNG = 10.2900, 79.2010
+KAVYA_LAT, KAVYA_LNG = 10.34426, 79.2010
 
 FIRST_WOMEN = ["Kavya", "Divya", "Meena", "Lakshmi", "Anitha", "Revathi", "Sangeetha", "Deepa", "Nandhini", "Ishwarya"]
 FIRST_MEN = ["Arun", "Karthik", "Suresh", "Murugan", "Vignesh", "Hari", "Prakash", "Senthil", "Gokul", "Dinesh"]
@@ -104,7 +113,7 @@ def seed(reset: bool = False) -> None:
         jobs = []
         jobs.extend(_demo_jobs(db, employers[0]))
         made = 0
-        while made < 57:
+        while made < 56:
             employer = employers[rng.randrange(len(employers))]
             if not employer.verified and rng.random() < 0.7:
                 continue
@@ -112,8 +121,8 @@ def seed(reset: bool = False) -> None:
             made += 1
         db.flush()
 
-        seekers = [_demo_seeker(db)]
-        for index in range(199):
+        seekers = [_demo_seeker(db), _demo_fresher(db)]
+        for index in range(198):
             seekers.append(_random_seeker(db, rng, index))
         db.commit()
 
@@ -125,12 +134,15 @@ def seed(reset: bool = False) -> None:
         print(
             json.dumps(
                 {
+                    "label": "SIMULATED",
+                    "district": "Thanjavur",
                     "seekers": len(seekers),
                     "employers": len(employers),
-                    "jobs": len(jobs) + 0,
+                    "jobs": len(jobs),
                     "matching": summary,
                     "demo": {
                         "seeker": DEMO_SEEKER_PHONE,
+                        "fresher": DEMO_FRESHER_PHONE,
                         "employer": DEMO_EMPLOYER_PHONE,
                         "official": DEMO_OFFICIAL_PHONE,
                         "otp": "123456",
@@ -141,6 +153,28 @@ def seed(reset: bool = False) -> None:
         )
     finally:
         db.close()
+
+
+def _pick_place(rng: random.Random) -> tuple[str, float, float, bool]:
+    """A real town pin, biased to Thanjavur. Peravurani stays empty for the fresher demo."""
+    roll = rng.random()
+    if roll < 0.72:
+        district = "thanjavur"
+    elif roll < 0.86:
+        district = "trichy"
+    elif roll < 0.93:
+        district = "namakkal"
+    else:
+        district = "tirunelveli"
+    pool = [place for place in PLACES if place["district_id"] == district and place["id"] != "peravurani"]
+    place = rng.choice(pool)
+    lat = place["lat"] + rng.uniform(-0.025, 0.025)
+    lng = place["lng"] + rng.uniform(-0.025, 0.025)
+    if haversine_km(lat, lng, TRIAL_LAT, TRIAL_LNG) < 15:
+        lat = 10.7870 + rng.uniform(-0.01, 0.01)
+        lng = 79.1378 + rng.uniform(-0.01, 0.01)
+        district = "thanjavur"
+    return district, round(lat, 5), round(lng, 5), district == "tirunelveli"
 
 
 def _user(phone: str, role: str, name: str, token: str | None = None) -> User:
@@ -162,7 +196,10 @@ def _demo_employer(db) -> EmployerProfile:
     profile = EmployerProfile(
         user_id=user.id,
         company_name="Annamalai Textiles",
-        district_id="coimbatore",
+        district_id="thanjavur",
+        lat=10.7870,
+        lng=79.1378,
+        priority_radius_km=10,
         gstin="33AABCU9603R1ZM",
         udyam="UDYAM-TN-07-0012345",
         epfo_id="CB/CBE/1234567",
@@ -193,10 +230,14 @@ def _random_employer(db, rng: random.Random, index: int, company: str) -> Employ
     }
     checks = verify(payload)
     alpha, beta = checks["trust_alpha0"], checks["trust_beta0"]
+    district_id, lat, lng, _far = _pick_place(rng)
     profile = EmployerProfile(
         user_id=user.id,
         company_name=company,
-        district_id=DISTRICTS[index % len(DISTRICTS)]["id"],
+        district_id=district_id,
+        lat=lat,
+        lng=lng,
+        priority_radius_km=rng.choice([5, 10, 20]),
         gstin=payload["gstin"],
         udyam=payload["udyam"],
         epfo_id=payload["epfo_id"],
@@ -224,6 +265,9 @@ def _demo_jobs(db, employer: EmployerProfile) -> list[Job]:
             "mismatch": False,
             "openings": 4,
             "physical": 2,
+            "lat": 10.7900,
+            "lng": 79.1400,
+            "radius": 10,
         },
         {
             "title": "Garment quality checker",
@@ -234,6 +278,9 @@ def _demo_jobs(db, employer: EmployerProfile) -> list[Job]:
             "mismatch": False,
             "openings": 2,
             "physical": 2,
+            "lat": 10.8000,
+            "lng": 79.1500,
+            "radius": 10,
         },
         {
             "title": "Floor helper, night cutting",
@@ -246,11 +293,30 @@ def _demo_jobs(db, employer: EmployerProfile) -> list[Job]:
             "physical": 3,
             "night": True,
             "flagged_only": True,
+            "lat": 10.7700,
+            "lng": 79.1600,
+            "radius": 10,
+        },
+        {
+            "title": "Paid trial stitching seat",
+            "sector": "garments",
+            "salary": (12000, 14000),
+            "will_train": True,
+            "skills": [("8152.02", 2, True)],
+            "mismatch": False,
+            "openings": 2,
+            "physical": 2,
+            "lat": TRIAL_LAT,
+            "lng": TRIAL_LNG,
+            "radius": 10,
+            "trial_days": 2,
+            "trial_daily_wage": 600,
+            "freshers": True,
         },
     ]
     jobs = []
     for spec in specs:
-        jobs.append(_add_job(db, employer, spec, district="coimbatore"))
+        jobs.append(_add_job(db, employer, spec, district="thanjavur"))
     return jobs
 
 
@@ -279,7 +345,16 @@ def _random_job(db, rng: random.Random, employer: EmployerProfile, flagged: bool
     }
     if extra["code"] != skill["code"] and rng.random() < 0.4:
         spec["skills"].append((extra["code"], 2, False))
-    return _add_job(db, employer, spec, district=employer.district_id if rng.random() < 0.75 else rng.choice(DISTRICTS)["id"])
+    district_id, lat, lng, _far = _pick_place(rng)
+    if rng.random() >= 0.75:
+        district_id, lat, lng = employer.district_id, employer.lat, employer.lng
+    spec["lat"] = lat
+    spec["lng"] = lng
+    spec["radius"] = rng.choice([5, 10, 20])
+    if rng.random() < 0.35:
+        spec["trial_days"] = rng.choice([1, 2, 3])
+        spec["trial_daily_wage"] = rng.choice([400, 500, 600, 700])
+    return _add_job(db, employer, spec, district=district_id)
 
 
 def _add_job(db, employer: EmployerProfile, spec: dict, district: str) -> Job:
@@ -319,6 +394,11 @@ def _add_job(db, employer: EmployerProfile, spec: dict, district: str) -> Job:
         lodging_provided=spec.get("lodging", False),
         supervision=spec.get("supervision", "close"),
         team_size=spec.get("team", "small"),
+        lat=float(spec.get("lat") or 10.7870),
+        lng=float(spec.get("lng") or 79.1378),
+        hiring_radius_km=int(spec.get("radius") or 10),
+        trial_days=int(spec.get("trial_days") or 0),
+        trial_daily_wage=int(spec.get("trial_daily_wage") or 0),
         video_path=video_name,
         video_tags_json=json.dumps(tags),
         verification_status=report["status"],
@@ -371,7 +451,11 @@ def _demo_seeker(db) -> SeekerProfile:
     db.flush()
     profile = SeekerProfile(
         user_id=user.id,
-        district_id="coimbatore",
+        district_id="thanjavur",
+        lat=10.8050,
+        lng=79.1450,
+        priority_radius_km=10,
+        outside_zone_ok=False,
         education="ITI",
         gender="woman",
         age=22,
@@ -423,6 +507,60 @@ def _demo_seeker(db) -> SeekerProfile:
     return profile
 
 
+def _demo_fresher(db) -> SeekerProfile:
+    """First-job seeker placed 6 km from the Peravurani trial seat. SIMULATED person, real pin."""
+    user = _user(DEMO_FRESHER_PHONE, "seeker", "Kavya Ramasamy", "demo-fresher-token")
+    db.add(user)
+    db.flush()
+    profile = SeekerProfile(
+        user_id=user.id,
+        district_id="thanjavur",
+        lat=KAVYA_LAT,
+        lng=KAVYA_LNG,
+        priority_radius_km=10,
+        outside_zone_ok=False,
+        education="12th",
+        gender="woman",
+        age=19,
+        years_experience=0,
+        expected_wage=12000,
+        shift="day",
+        night_ok=False,
+        physical=2,
+        setting="indoor",
+        lodging_needed=False,
+        max_commute_km=15,
+        supervision="close",
+        team_size="small",
+        consent=True,
+        onboarding_complete=True,
+        skill_mu=1500,
+        skill_rd=350,
+        skill_last_week=2,
+        hired_before=False,
+        checkin_streak=0,
+        checkin_total=0,
+        assessment_done=True,
+    )
+    answers = {
+        "safety_stop": "I stop the machine and tell the supervisor before anyone is hurt.",
+        "public_correction": "I listen, stay calm, and try the step again.",
+        "family_overtime": "I tell the supervisor about home and we make a plan.",
+        "teammate_behind": "I help the teammate finish the pieces.",
+        "safety_speak": "I report the safety problem.",
+        "learned_without_class": "I learned stitching by watching and practicing on scrap cloth.",
+    }
+    scores = []
+    for question_id, text in answers.items():
+        value = score_answer(question_id, text)
+        scores.append(value)
+        db.add(AssessmentAnswer(user_id=user.id, question_id=question_id, answer=text, rubric_score=value))
+    profile.potential = potential_from_scores(scores)
+    db.add(profile)
+    db.add(SeekerSkill(user_id=user.id, code="8152.02", level=2, source="self"))
+    return profile
+
+
 def _random_seeker(db, rng: random.Random, index: int) -> SeekerProfile:
     woman = rng.random() < 0.48
     first = rng.choice(FIRST_WOMEN if woman else FIRST_MEN)
@@ -431,9 +569,7 @@ def _random_seeker(db, rng: random.Random, index: int) -> SeekerProfile:
     user = _user(phone, "seeker", name)
     db.add(user)
     db.flush()
-    district = DISTRICTS[index % len(DISTRICTS)]["id"]
-    if rng.random() < 0.35:
-        district = rng.choice(DISTRICTS)["id"]
+    district, lat, lng, far = _pick_place(rng)
     experience = rng.choice([0, 0, 0, 1, 1, 2, 4])
     skills = rng.sample(TAXONOMY, k=rng.choice([1, 1, 2, 2, 3]))
     levels = [rng.randint(1, 5) for _ in skills]
@@ -446,6 +582,10 @@ def _random_seeker(db, rng: random.Random, index: int) -> SeekerProfile:
     profile = SeekerProfile(
         user_id=user.id,
         district_id=district,
+        lat=lat,
+        lng=lng,
+        priority_radius_km=rng.choice([5, 10, 10, 20]),
+        outside_zone_ok=bool(far and rng.random() < 0.5) or (not far and rng.random() < 0.08),
         education=rng.choice(EDUCATION),
         gender="woman" if woman else "man",
         age=rng.randint(18, 32),

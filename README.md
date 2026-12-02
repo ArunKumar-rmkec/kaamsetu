@@ -24,9 +24,12 @@ The OTP is always `123456`. No SMS is sent.
 
 | Role | Phone | Who |
 | --- | --- | --- |
-| Seeker | 9840011101 | Priya Selvam, Coimbatore, ITI stitching |
-| Employer | 9840022202 | Annamalai Textiles |
+| Seeker | 9840011101 | Priya Selvam, Thanjavur, ITI stitching |
+| Fresher | 9840011104 | Kavya Ramasamy, Peravurani, first job, Ring 1 |
+| Employer | 9840022202 | Annamalai Textiles, Thanjavur |
 | District desk | 9840033303 | Employment office view |
+
+The seeded district is a **SIMULATED** Thanjavur population with real town coordinates. `python -m app.sandbox` (from `backend/`, with the venv) prints coverage, exposure Gini and first-time-hire share. See `docs/V2_PROGRESS.md`.
 
 Any other 10-digit number can register. A new seeker walks the onboarding steps; a new employer has to pass the simulated register checks before a job is posted.
 

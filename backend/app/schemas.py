@@ -16,7 +16,7 @@ class OtpVerify(BaseModel):
     role: str
     name: str = ""
     company_name: str = ""
-    district_id: str = "coimbatore"
+    district_id: str = "thanjavur"
 
 
 class SkillIn(BaseModel):
@@ -82,3 +82,28 @@ class ChatIn(BaseModel):
 class MapIn(BaseModel):
     text: str
     level: int = 2
+
+
+class RadiusIn(BaseModel):
+    priority_radius_km: int = Field(ge=5, le=20)
+    outside_zone_ok: bool = False
+    place_id: str = ""
+    lat: float | None = None
+    lng: float | None = None
+
+
+class TrialFundIn(BaseModel):
+    upi_ref: str = Field(min_length=4, max_length=80)
+
+
+class TrialRateIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = ""
+
+
+class TrialCancelIn(BaseModel):
+    reason: str = ""
+
+
+class TrialNoShowIn(BaseModel):
+    by: str

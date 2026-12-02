@@ -40,7 +40,7 @@ def employer_verification(payload: dict, _db: Session) -> dict:
 def matching(payload: dict, db: Session) -> dict:
     result = run_matching(db, week=int(payload["week"]), job_id=payload.get("job_id"))
     result["used_llm"] = False
-    result["decided_by"] = "min-cost-flow"
+    result["decided_by"] = "ortools-min-cost-flow"
     return result
 
 

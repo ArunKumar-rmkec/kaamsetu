@@ -15,12 +15,36 @@ export default function ProfilePage() {
   const { t, lang, meta } = useApp();
   const [me, setMe] = useState<SeekerMe | null>(null);
   const [error, setError] = useState("");
+  const [radius, setRadius] = useState(10);
+  const [outside, setOutside] = useState(false);
+  const [placeId, setPlaceId] = useState("thanjavur");
+  const [saved, setSaved] = useState("");
 
   useEffect(() => {
     api<SeekerMe>("/api/seekers/me")
-      .then(setMe)
+      .then((profile) => {
+        setMe(profile);
+        setRadius(profile.profile.priority_radius_km || 10);
+        setOutside(profile.profile.outside_zone_ok);
+      })
       .catch((err) => setError(err.message));
   }, []);
+
+  async function saveRadius() {
+    setError("");
+    setSaved("");
+    try {
+      await api("/api/seekers/radius", {
+        method: "POST",
+        body: { priority_radius_km: radius, outside_zone_ok: outside, place_id: placeId },
+      });
+      const profile = await api<SeekerMe>("/api/seekers/me");
+      setMe(profile);
+      setSaved("Saved. The radius sets order, never exclusion.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    }
+  }
 
   async function toggle(consent: boolean) {
     if (!me) return;
@@ -30,6 +54,7 @@ export default function ProfilePage() {
 
   const nav = [
     { href: "/seeker", label: t("matches") },
+    { href: "/seeker/trials", label: t("trials") },
     { href: "/seeker/profile", label: t("profile") },
     { href: "/seeker/week", label: t("week") },
     { href: "/seeker/chat", label: t("chat") },
@@ -106,6 +131,35 @@ export default function ProfilePage() {
               <Fact k={t("physical")} v={String(me.profile.physical)} />
               <Fact k={t("team")} v={me.profile.team_size} />
             </dl>
+          </section>
+          <section className="rounded-3xl border border-line bg-card p-4">
+            <h2 className="font-display text-xl">{t("radius")}</h2>
+            <p className="mt-1 text-sm text-ink/60">5, 10 or 20 km. It sets which ring you are in. It does not remove you.</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[5, 10, 20].map((km) => (
+                <Button key={km} type="button" variant={radius === km ? "default" : "outline"} onClick={() => setRadius(km)}>
+                  {km} km
+                </Button>
+              ))}
+            </div>
+            <label className="mt-3 block text-sm font-semibold">
+              Place
+              <select className="mt-1 h-12 w-full rounded-2xl border border-line bg-card px-3" value={placeId} onChange={(event) => setPlaceId(event.target.value)}>
+                {(meta?.places ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {lang === "ta" ? item.name_ta : item.name_en}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold">{t("outsideZone")}</span>
+              <Switch checked={outside} onCheckedChange={setOutside} />
+            </div>
+            <Button className="mt-3" type="button" onClick={saveRadius}>
+              {t("save")}
+            </Button>
+            {saved ? <p className="mt-2 text-sm text-green">{saved}</p> : null}
           </section>
           <section className="flex items-center justify-between rounded-3xl border border-line bg-card p-4">
             <div>

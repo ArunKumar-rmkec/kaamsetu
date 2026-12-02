@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.agents.explainer import match_reasons
 from app.catalog import DISTRICT_BY_ID, TAXONOMY_BY_CODE
-from app.config import SEEKER_CAP
+from app.config import FRESHER_MIN_SHARE, SEEKER_CAP
 from app.models import Hire, Job, Match, SeekerProfile
-from app.scoring.allocate import allocate
+from app.scoring.allocate import allocate_rings
 from app.scoring.fairness import adjustment, median
 from app.scoring.fit import env_fit, passes_hard_filters, pay_fit, reliability, relevance, skill_fit
-from app.scoring.geo import commute_km, sector_ids
+from app.scoring.geo import has_pin, pair_distance_km, sector_ids
+from app.scoring.rings import assign_ring, in_seeker_zone, ring_reason
+from app.services.distance_service import batch_km
 
 
 PROTECTED = {"interested", "accepted", "hired", "declined"}
@@ -45,9 +47,19 @@ def run_matching(db: Session, week: int, job_id: int | None = None) -> dict:
     hired_now = set(db.scalars(select(Hire.seeker_id).where(Hire.active.is_(True))).all())
 
     scored: list[dict] = []
-    edges: list[tuple[str, str, float]] = []
+    edges: list[tuple[str, str, float, int]] = []
     openings: dict[str, int] = {}
     seeker_caps: dict[str, int] = {}
+    freshers: set[str] = set()
+    pin_km = batch_km(
+        db,
+        {
+            (seeker.user_id, job.id): (seeker.lat, seeker.lng, job.lat, job.lng)
+            for job in jobs
+            for seeker in seekers
+            if has_pin(seeker.lat, seeker.lng) and has_pin(job.lat, job.lng)
+        },
+    )
 
     for job in jobs:
         remaining = max(0, job.openings - held_by_job[job.id])
@@ -64,6 +76,7 @@ def run_matching(db: Session, week: int, job_id: int | None = None) -> dict:
                 employer_ok,
                 seats_left=remaining,
                 already_hired=seeker.user_id in hired_now,
+                distance_km=pin_km.get((seeker.user_id, job.id)),
             )
             if not breakdown["allowed"]:
                 continue
@@ -72,10 +85,19 @@ def run_matching(db: Session, week: int, job_id: int | None = None) -> dict:
             if current and current.status in PROTECTED:
                 continue
             scored.append(breakdown)
-            edges.append((str(seeker.user_id), str(job.id), breakdown["final_score"]))
+            if breakdown.get("first_time"):
+                freshers.add(str(seeker.user_id))
+            edges.append((str(seeker.user_id), str(job.id), breakdown["final_score"], int(breakdown["ring"])))
 
     chosen = set(
-        allocate(edges, openings, mode="kaamsetu", seeker_cap=SEEKER_CAP, seeker_caps=seeker_caps)
+        allocate_rings(
+            edges,
+            openings,
+            seeker_cap=SEEKER_CAP,
+            seeker_caps=seeker_caps,
+            fresher_ids=freshers,
+            fresher_min_share=FRESHER_MIN_SHARE,
+        )
     )
     created = 0
     removed = 0
@@ -124,15 +146,32 @@ def score_pair(
     employer_verified: bool,
     seats_left: int | None = None,
     already_hired: bool = False,
+    distance_km: float | None = None,
 ) -> dict:
-    distance = commute_km(seeker.district_id, job.district_id, districts)
-    overlap = bool(sectors[seeker.district_id] & sectors[job.district_id])
+    if distance_km is None:
+        distance, _source = pair_distance_km(
+            seeker.lat, seeker.lng, job.lat, job.lng, seeker.district_id, job.district_id, districts
+        )
+    else:
+        distance = float(distance_km)
+    in_zone = in_seeker_zone(seeker.district_id, job.district_id, lambda district_id: sectors[district_id])
+    ring = assign_ring(
+        distance,
+        int(seeker.priority_radius_km or 10),
+        int(job.hiring_radius_km or 10),
+        in_zone,
+        bool(seeker.outside_zone_ok),
+    )
     seeker_view = _seeker_dict(seeker)
     job_view = _job_dict(job, employer_verified)
     if seats_left is not None:
         job_view["openings"] = seats_left
         job_view["filled"] = 0
-    allowed, reason = passes_hard_filters(seeker_view, job_view, distance, overlap)
+    # Zone and radius are a ring, not a hard drop. Safety filters still apply.
+    allowed, reason = passes_hard_filters(seeker_view, job_view, distance, in_zone, geo_exclusions=False)
+    if allowed and ring is None:
+        allowed = False
+        reason = "outside_zone"
     seeker_skills = {item.code: item.level for item in seeker.skills}
     job_skills = [{"code": item.code, "min_level": item.min_level, "required": item.required} for item in job.skills]
     skill = skill_fit(seeker_skills, job_skills)
@@ -174,12 +213,17 @@ def score_pair(
         "fair_potential": fair["potential"],
         "fair_first": fair["first_time"],
         "final_score": round(rel_score + fair["total"], 4),
+        "ring": ring or 0,
+        "first_time": first_time,
         "top_skill_code": top_code,
         "top_skill_name": TAXONOMY_BY_CODE.get(top_code, {}).get("title_en", ""),
         "top_skill_have": top_have,
         "top_skill_need": top_need,
     }
-    row["reasons"] = match_reasons(row)
+    reasons = match_reasons(row)
+    if ring:
+        reasons = [ring_reason(ring, distance, first_time)] + [item for item in reasons if item.get("code") != "ring"]
+    row["reasons"] = reasons[:3]
     return row
 
 
@@ -247,6 +291,8 @@ def _match_from(payload: dict, week: int) -> Match:
         fair_first=payload["fair_first"],
         final_score=payload["final_score"],
         distance_km=payload["distance_km"],
+        ring=int(payload.get("ring") or 0),
+        first_time=bool(payload.get("first_time")),
         reasons_json=json.dumps(payload["reasons"]),
         status="allocated",
     )
@@ -265,6 +311,8 @@ def _apply_scores(match: Match, payload: dict, week: int) -> None:
     match.fair_first = payload["fair_first"]
     match.final_score = payload["final_score"]
     match.distance_km = payload["distance_km"]
+    match.ring = int(payload.get("ring") or 0)
+    match.first_time = bool(payload.get("first_time"))
     match.reasons_json = json.dumps(payload["reasons"])
 
 
@@ -278,10 +326,25 @@ def build_population_edges(seekers: list[dict], jobs: list[dict]) -> tuple[list[
     for job in jobs:
         openings[job["id"]] = max(0, int(job["openings"]) - int(job.get("filled", 0)))
         for seeker in seekers:
-            distance = commute_km(seeker["district_id"], job["district_id"], districts)
-            overlap = bool(sectors[seeker["district_id"]] & sectors[job["district_id"]])
-            allowed, _reason = passes_hard_filters(seeker, job, distance, overlap)
-            if not allowed:
+            distance, _source = pair_distance_km(
+                seeker.get("lat"),
+                seeker.get("lng"),
+                job.get("lat"),
+                job.get("lng"),
+                seeker["district_id"],
+                job["district_id"],
+                districts,
+            )
+            in_zone = in_seeker_zone(seeker["district_id"], job["district_id"], lambda district_id: sectors[district_id])
+            ring = assign_ring(
+                distance,
+                int(seeker.get("priority_radius_km", 10) or 10),
+                int(job.get("hiring_radius_km", 10) or 10),
+                in_zone,
+                bool(seeker.get("outside_zone_ok", False)),
+            )
+            allowed, _reason = passes_hard_filters(seeker, job, distance, in_zone, geo_exclusions=False)
+            if not allowed or ring is None:
                 continue
             skill = skill_fit(seeker["skills"], job["skills"])
             env = env_fit(seeker, job, distance)
@@ -310,6 +373,8 @@ def build_population_edges(seekers: list[dict], jobs: list[dict]) -> tuple[list[
                     "job_id": job["id"],
                     "relevance": rel_score,
                     "final_score": rel_score + fair["total"],
+                    "ring": ring,
+                    "distance_km": distance,
                     "will_train": job["will_train"],
                     "potential": seeker["potential"],
                     "first_time": seeker["first_time"],

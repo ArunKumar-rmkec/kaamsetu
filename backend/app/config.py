@@ -30,6 +30,9 @@ FAIR_UNCERTAINTY_MAX = float(os.environ.get("KAAMSETU_FAIR_UNCERTAINTY_MAX", "0.
 FAIR_EXPOSURE_MAX = float(os.environ.get("KAAMSETU_FAIR_EXPOSURE_MAX", "0.10"))
 FAIR_POTENTIAL_MAX = float(os.environ.get("KAAMSETU_FAIR_POTENTIAL_MAX", "0.12"))
 FAIR_FIRST_TIME = float(os.environ.get("KAAMSETU_FAIR_FIRST_TIME", "0.04"))
+# Share of seats still open at the start of a ring reserved for first-time seekers.
+# ceil(share × seats), so a one-seat opening goes to a fresher when one is eligible.
+FRESHER_MIN_SHARE = float(os.environ.get("KAAMSETU_FRESHER_MIN_SHARE", "0.30"))
 
 GLICKO_C = float(os.environ.get("KAAMSETU_GLICKO_C", "30"))
 GLICKO_RD_MAX = float(os.environ.get("KAAMSETU_GLICKO_RD_MAX", "350"))

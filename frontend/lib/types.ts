@@ -14,6 +14,8 @@ export type Meta = {
   sectors: { id: string; en: string; ta: string }[];
   questions: Question[];
   otp_hint: string;
+  places?: { id: string; district_id: string; name_en: string; name_ta: string; lat: number; lng: number }[];
+  radii_km?: number[];
 };
 
 export type SessionUser = { id: number; name: string; phone: string; role: "seeker" | "employer" | "official" };
@@ -38,6 +40,10 @@ export type SeekerMe = {
     setting: string;
     lodging_needed: boolean;
     max_commute_km: number;
+    priority_radius_km: number;
+    outside_zone_ok: boolean;
+    lat: number;
+    lng: number;
     supervision: string;
     team_size: string;
     consent: boolean;
@@ -73,6 +79,13 @@ export type MatchCard = {
   lodging_provided: boolean;
   team_size: string;
   distance_km: number;
+  ring?: number;
+  ring_label?: string;
+  first_job?: boolean;
+  trial_days?: number;
+  trial_daily_wage?: number;
+  hiring_radius_km?: number;
+  trial?: { id: number; state: string; days: number; daily_wage: number; payment_label: string; wage_status: string } | null;
   fits: { skill: number; environment: number; pay: number; reliability: number; relevance: number; final: number };
   reasons: Reason[];
   identity_shared: boolean;
@@ -92,6 +105,9 @@ export type Candidate = {
   fits: MatchCard["fits"];
   reasons: Reason[];
   distance_km: number;
+  ring?: number;
+  ring_label?: string;
+  first_job?: boolean;
   name?: string;
   phone?: string;
   age?: number;
@@ -106,6 +122,9 @@ export type JobCard = {
   salary_max: number;
   will_train: boolean;
   open_to_freshers: boolean;
+  hiring_radius_km?: number;
+  trial_days?: number;
+  trial_daily_wage?: number;
   openings: number;
   filled: number;
   verification_status: string;

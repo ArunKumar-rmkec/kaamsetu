@@ -53,6 +53,9 @@ def employer_card(
         },
         "reasons": _load(match.reasons_json),
         "distance_km": match.distance_km,
+        "ring": match.ring,
+        "ring_label": f"Ring {match.ring}" if match.ring else "",
+        "first_job": bool(match.first_time),
     }
     if revealed:
         card["name"] = seeker_user.name
@@ -82,6 +85,9 @@ def seeker_card(match: Match, job: Job, employer: EmployerProfile) -> dict:
         "team_size": job.team_size,
         "physical": job.physical,
         "distance_km": match.distance_km,
+        "ring": match.ring,
+        "ring_label": f"Ring {match.ring}" if match.ring else "",
+        "first_job": bool(match.first_time),
         "fits": {
             "skill": match.skill_fit,
             "environment": match.env_fit,

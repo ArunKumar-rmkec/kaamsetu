@@ -37,6 +37,7 @@ export default function CandidatesPage() {
 
   const nav = [
     { href: "/employer", label: t("jobs") },
+    { href: "/employer/trials", label: t("trials") },
     { href: "/employer/verify", label: t("trust") },
     { href: "/employer/jobs/new", label: t("postJob") },
     { href: "/employer/hires", label: t("hires") },
@@ -44,7 +45,7 @@ export default function CandidatesPage() {
 
   return (
     <Shell nav={nav} role="employer">
-      <Stamp>{t("simulated")}</Stamp>
+      <Stamp>SIMULATED · synthetic Thanjavur district</Stamp>
       <h1 className="mt-2 font-display text-4xl leading-none">{title || t("candidates")}</h1>
       <p className="mt-2 text-sm text-ink/70">Names stay off the card until the seeker accepts. Bands are shown, not raw phone numbers.</p>
       {error ? (
@@ -65,9 +66,16 @@ export default function CandidatesPage() {
               </div>
               <span className="text-xs font-bold uppercase text-ink/50">{row.status}</span>
             </div>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
+              {row.ring ? (
+                <span className="rounded-full bg-green px-2 py-1 text-xs font-bold text-paper">
+                  {row.ring_label || `Ring ${row.ring}`}
+                  {row.first_job ? " · first job" : ""}
+                </span>
+              ) : null}
               <Band band={row.skill_band} />
               <Band band={row.potential_band} />
+              <span className="rounded-full bg-paper px-2 py-1 text-xs font-semibold">{row.distance_km} km</span>
             </div>
             <ul className="mt-3 text-sm">
               {row.skills.map((skill) => (

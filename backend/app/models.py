@@ -46,6 +46,11 @@ class SeekerProfile(Base):
     setting: Mapped[str] = mapped_column(String(20), default="indoor")
     lodging_needed: Mapped[bool] = mapped_column(Boolean, default=False)
     max_commute_km: Mapped[int] = mapped_column(Integer, default=25)
+    # Priority radius orders rings. It does not drop the seeker. 0,0 means no pin yet.
+    lat: Mapped[float] = mapped_column(Float, default=0.0)
+    lng: Mapped[float] = mapped_column(Float, default=0.0)
+    priority_radius_km: Mapped[int] = mapped_column(Integer, default=10)
+    outside_zone_ok: Mapped[bool] = mapped_column(Boolean, default=False)
     supervision: Mapped[str] = mapped_column(String(20), default="either")
     team_size: Mapped[str] = mapped_column(String(20), default="small")
     consent: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -102,6 +107,9 @@ class EmployerProfile(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     company_name: Mapped[str] = mapped_column(String(160))
     district_id: Mapped[str] = mapped_column(String(40), default="coimbatore")
+    lat: Mapped[float] = mapped_column(Float, default=0.0)
+    lng: Mapped[float] = mapped_column(Float, default=0.0)
+    priority_radius_km: Mapped[int] = mapped_column(Integer, default=10)
     gstin: Mapped[str] = mapped_column(String(20), default="")
     udyam: Mapped[str] = mapped_column(String(40), default="")
     epfo_id: Mapped[str] = mapped_column(String(40), default="")
@@ -126,6 +134,11 @@ class Job(Base):
     title: Mapped[str] = mapped_column(String(160))
     sector: Mapped[str] = mapped_column(String(40), default="garments")
     district_id: Mapped[str] = mapped_column(String(40))
+    lat: Mapped[float] = mapped_column(Float, default=0.0)
+    lng: Mapped[float] = mapped_column(Float, default=0.0)
+    hiring_radius_km: Mapped[int] = mapped_column(Integer, default=10)
+    trial_days: Mapped[int] = mapped_column(Integer, default=0)
+    trial_daily_wage: Mapped[int] = mapped_column(Integer, default=0)
     description: Mapped[str] = mapped_column(Text, default="")
     salary_min: Mapped[int] = mapped_column(Integer)
     salary_max: Mapped[int] = mapped_column(Integer)
@@ -187,6 +200,8 @@ class Match(Base):
     fair_first: Mapped[float] = mapped_column(Float, default=0)
     final_score: Mapped[float] = mapped_column(Float, default=0)
     distance_km: Mapped[float] = mapped_column(Float, default=0)
+    ring: Mapped[int] = mapped_column(Integer, default=0)
+    first_time: Mapped[bool] = mapped_column(Boolean, default=False)
     reasons_json: Mapped[str] = mapped_column(Text, default="[]")
     # allocated → interested → accepted (revealed) → hired, or declined
     status: Mapped[str] = mapped_column(String(20), default="allocated", index=True)
@@ -265,4 +280,48 @@ class ConsentEvent(Base):
     seeker_id: Mapped[int] = mapped_column(Integer)
     employer_id: Mapped[int] = mapped_column(Integer)
     action: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Trial(Base):
+    """Paid trial day. Money does not move: payment_mode is always test."""
+
+    __tablename__ = "trials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    seeker_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), index=True)
+    employer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # proposed → accepted → in_progress → completed → rated, or cancelled / no_show
+    state: Mapped[str] = mapped_column(String(20), default="proposed", index=True)
+    days: Mapped[int] = mapped_column(Integer, default=1)
+    daily_wage: Mapped[int] = mapped_column(Integer, default=0)
+    seeker_checkins: Mapped[int] = mapped_column(Integer, default=0)
+    employer_checkins: Mapped[int] = mapped_column(Integer, default=0)
+    payment_mode: Mapped[str] = mapped_column(String(20), default="test")
+    payment_ref: Mapped[str] = mapped_column(String(80), default="")
+    payment_label: Mapped[str] = mapped_column(String(80), default="TEST MODE")
+    wage_status: Mapped[str] = mapped_column(String(20), default="unfunded")
+    seeker_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    employer_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    seeker_comment: Mapped[str] = mapped_column(Text, default="")
+    employer_comment: Mapped[str] = mapped_column(Text, default="")
+    ratings_revealed: Mapped[bool] = mapped_column(Boolean, default=False)
+    scores_applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    cancel_reason: Mapped[str] = mapped_column(Text, default="")
+    no_show_by: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TrialEvent(Base):
+    __tablename__ = "trial_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trial_id: Mapped[int] = mapped_column(ForeignKey("trials.id"), index=True)
+    from_state: Mapped[str] = mapped_column(String(20), default="")
+    to_state: Mapped[str] = mapped_column(String(20))
+    action: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

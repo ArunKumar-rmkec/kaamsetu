@@ -96,21 +96,33 @@ def relevance(skill: float, env: float, pay: float, rel: float) -> float:
     return w["skill"] * skill + w["env"] * env + w["pay"] * pay + w["reliability"] * rel
 
 
-def passes_hard_filters(seeker: dict, job: dict, distance_km: float, sectors_overlap: bool) -> tuple[bool, str]:
+def passes_hard_filters(
+    seeker: dict,
+    job: dict,
+    distance_km: float,
+    sectors_overlap: bool,
+    *,
+    geo_exclusions: bool = True,
+) -> tuple[bool, str]:
     """Return (allowed, reason_code).
 
-    Hard filters are geography, consent, night shift, commute without lodging,
-    closed or flagged supply, and unverified employers. Soft preferences stay in env_fit.
+    Hard filters are consent, night shift, closed or flagged supply, and
+    unverified employers. Soft preferences stay in env_fit.
+
+    geo_exclusions keeps the v1 commute and sector drops for the original tests.
+    The live matcher passes geo_exclusions=False: distance and zone set the ring
+    and do not remove a pair. A seeker who turns off 'outside my zone' simply
+    gets no ring-3 edge; that choice lives in the ring rule, not here.
     """
     if not seeker.get("consent", False):
         return False, "no_consent"
     if not seeker.get("onboarding_complete", True):
         return False, "onboarding_incomplete"
-    if not sectors_overlap:
+    if geo_exclusions and not sectors_overlap:
         return False, "outside_sector"
     if job.get("night_required") and not seeker.get("night_ok"):
         return False, "night_blocked"
-    if not job.get("lodging_provided") and distance_km > float(seeker.get("max_commute_km", 20)):
+    if geo_exclusions and not job.get("lodging_provided") and distance_km > float(seeker.get("max_commute_km", 20)):
         return False, "commute_blocked"
     if job.get("verification_status") != "passed":
         return False, "listing_not_cleared"

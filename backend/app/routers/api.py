@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.agents.explainer import profile_reasons
 from app.agents.listing import claims_from_job
 from app.agents.orchestrator import log_result, run as run_agent
-from app.catalog import DISTRICTS, QUESTIONS, SECTORS, TAXONOMY, TAXONOMY_BY_CODE
+from app.catalog import DISTRICTS, PLACE_BY_ID, PLACES, QUESTIONS, SECTORS, TAXONOMY, TAXONOMY_BY_CODE
 from app.config import MOCK_OTP, UPLOAD_DIR
 from app.deps import (
     current_user,
@@ -40,9 +40,26 @@ from app.models import (
     SeekerProfile,
     SeekerSkill,
     SimulationReport,
+    Trial,
     User,
 )
-from app.schemas import ChatIn, CheckinIn, ConsentIn, FeedbackIn, MapIn, OnboardingIn, OtpRequest, OtpVerify, VerifyIn
+from app.schemas import (
+    ChatIn,
+    CheckinIn,
+    ConsentIn,
+    FeedbackIn,
+    MapIn,
+    OnboardingIn,
+    OtpRequest,
+    OtpVerify,
+    RadiusIn,
+    TrialCancelIn,
+    TrialFundIn,
+    TrialNoShowIn,
+    TrialRateIn,
+    VerifyIn,
+)
+from app.scoring.geo import distance_method, has_pin
 from app.scoring.trust import apply_listing, trust_score
 from app.services.feedback_service import (
     advance_day,
@@ -55,6 +72,18 @@ from app.services.feedback_service import (
 )
 from app.services.matching_service import run_matching
 from app.services.simulation import live_fairness_snapshot
+from app.services.trial_service import (
+    TrialError,
+    accept as accept_trial,
+    advance_day as advance_trial_day,
+    cancel as cancel_trial,
+    check_in as trial_check_in,
+    fund_and_start,
+    no_show as trial_no_show,
+    open_offer,
+    rate as rate_trial,
+    view as trial_view,
+)
 
 import app.agents.registry  # noqa: F401  — registers agent handlers
 
@@ -80,13 +109,24 @@ def health():
     try:
         clock = get_clock(session)
         seekers = session.scalar(select(func.count()).select_from(SeekerProfile)) or 0
+        jobs = session.scalar(select(func.count()).select_from(Job)) or 0
+        trials = session.scalar(select(func.count()).select_from(Trial)) or 0
+        from app.db import engine
+
         return {
             "ok": True,
             "week": clock.week,
             "day": clock.day,
             "seekers": seekers,
+            "jobs": jobs,
+            "trials": trials,
             "llm_configured": llm_configured(),
             "otp": "mock",
+            "population": "SIMULATED",
+            "district": "Thanjavur",
+            "database": engine.dialect.name,
+            "distance": distance_method(engine.dialect.name),
+            "solver": "ortools",
         }
     finally:
         session.close()
@@ -99,6 +139,8 @@ def meta():
         "taxonomy": TAXONOMY,
         "sectors": SECTORS,
         "questions": QUESTIONS,
+        "places": PLACES,
+        "radii_km": [5, 10, 20],
         "otp_hint": MOCK_OTP,
         "labels": {
             "simulated_verification": "SIMULATED",
@@ -135,14 +177,27 @@ def verify_otp(body: OtpVerify, db: Session = Depends(_db)):
         user = User(role=body.role, phone=phone, name=body.name.strip() or "New user", token=secrets.token_urlsafe(18))
         db.add(user)
         db.flush()
+        district_id = body.district_id or "thanjavur"
+        lat, lng = _district_point(district_id)
         if body.role == "seeker":
-            db.add(SeekerProfile(user_id=user.id, district_id=body.district_id or "coimbatore"))
+            db.add(
+                SeekerProfile(
+                    user_id=user.id,
+                    district_id=district_id,
+                    lat=lat,
+                    lng=lng,
+                    priority_radius_km=10,
+                )
+            )
         elif body.role == "employer":
             db.add(
                 EmployerProfile(
                     user_id=user.id,
                     company_name=body.company_name.strip() or f"{user.name} unit",
-                    district_id=body.district_id or "coimbatore",
+                    district_id=district_id,
+                    lat=lat,
+                    lng=lng,
+                    priority_radius_km=10,
                 )
             )
         db.commit()
@@ -221,6 +276,10 @@ def onboard(body: OnboardingIn, user: User = Depends(current_user), db: Session 
     profile.potential = assessment["potential"]
     profile.assessment_done = len(assessment["answers"]) >= 6
     profile.onboarding_complete = True
+    if not has_pin(profile.lat, profile.lng):
+        profile.lat, profile.lng = _district_point(profile.district_id)
+    if not profile.priority_radius_km:
+        profile.priority_radius_km = 10
     award_for_events(profile)
     db.commit()
     clock = get_clock(db)
@@ -249,6 +308,32 @@ def set_consent(body: ConsentIn, user: User = Depends(current_user), db: Session
     return {"consent": profile.consent}
 
 
+@router.post("/seekers/radius")
+def set_radius(body: RadiusIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "seeker")
+    if body.priority_radius_km not in (5, 10, 20):
+        raise HTTPException(status_code=400, detail="Radius must be 5, 10, or 20 km")
+    profile = seeker_profile(db, user)
+    profile.priority_radius_km = body.priority_radius_km
+    profile.outside_zone_ok = body.outside_zone_ok
+    if body.place_id:
+        place = PLACE_BY_ID.get(body.place_id)
+        if place is None:
+            raise HTTPException(status_code=400, detail="Unknown place")
+        profile.lat = place["lat"]
+        profile.lng = place["lng"]
+        profile.district_id = place["district_id"]
+    elif body.lat is not None and body.lng is not None:
+        profile.lat = body.lat
+        profile.lng = body.lng
+    elif not has_pin(profile.lat, profile.lng):
+        profile.lat, profile.lng = _district_point(profile.district_id)
+    db.commit()
+    clock = get_clock(db)
+    matching = run_matching(db, week=clock.week)
+    return {"priority_radius_km": profile.priority_radius_km, "outside_zone_ok": profile.outside_zone_ok, "lat": profile.lat, "lng": profile.lng, "matching": matching}
+
+
 @router.get("/seekers/matches")
 def seeker_matches(user: User = Depends(current_user), db: Session = Depends(_db)):
     require_role(user, "seeker")
@@ -260,9 +345,14 @@ def seeker_matches(user: User = Depends(current_user), db: Session = Depends(_db
         if job and employer:
             from app.agents.consent import seeker_card
 
-            cards.append(seeker_card(match, job, employer))
+            card = seeker_card(match, job, employer)
+            card["trial"] = _trial_brief(db, match.id)
+            card["trial_days"] = job.trial_days
+            card["trial_daily_wage"] = job.trial_daily_wage
+            card["hiring_radius_km"] = job.hiring_radius_km
+            cards.append(card)
     cards.sort(key=lambda item: item["fits"]["final"], reverse=True)
-    return {"matches": cards, "clock": _clock(db)}
+    return {"matches": cards, "clock": _clock(db), "population": "SIMULATED", "district": "Thanjavur"}
 
 
 @router.post("/seekers/matches/{match_id}/accept")
@@ -278,9 +368,10 @@ def accept_match(match_id: int, user: User = Depends(current_user), db: Session 
     from app.agents.consent import record
 
     record(db.add, match, user.id, job.employer_id, "accept")
+    trial = open_offer(db, match, job)
     db.commit()
     run_agent(db, "consent_broker", {"action": "accept", "match_id": match.id})
-    return {"status": match.status, "revealed": True}
+    return {"status": match.status, "revealed": True, "trial_id": trial.id if trial else None}
 
 
 @router.post("/seekers/matches/{match_id}/decline")
@@ -386,6 +477,10 @@ def create_job(
     lodging_provided: str = Form("false"),
     supervision: str = Form("close"),
     team_size: str = Form("small"),
+    hiring_radius_km: int = Form(10),
+    trial_days: int = Form(0),
+    trial_daily_wage: int = Form(0),
+    place_id: str = Form(""),
     skills_json: str = Form(...),
     demo_mismatch: str = Form("false"),
     video: UploadFile | None = File(None),
@@ -402,6 +497,11 @@ def create_job(
         raise HTTPException(status_code=400, detail="Add at least one skill")
     mismatch = _as_bool(demo_mismatch)
     video_name = _store_video(video, mismatch)
+    if hiring_radius_km not in (5, 10, 20):
+        raise HTTPException(status_code=400, detail="Hiring radius must be 5, 10, or 20 km")
+    if trial_days < 0 or trial_days > 3:
+        raise HTTPException(status_code=400, detail="Trial days must be 0 to 3")
+    lat, lng = _place_or_profile(place_id, profile)
     job = Job(
         employer_id=user.id,
         title=title.strip(),
@@ -424,6 +524,11 @@ def create_job(
         lodging_provided=_as_bool(lodging_provided),
         supervision=supervision,
         team_size=team_size,
+        lat=lat,
+        lng=lng,
+        hiring_radius_km=hiring_radius_km,
+        trial_days=trial_days,
+        trial_daily_wage=max(0, trial_daily_wage),
         video_path=video_name,
         status="open",
         created_week=get_clock(db).week,
@@ -678,6 +783,74 @@ def agent_runs(user: User = Depends(current_user), db: Session = Depends(_db)):
     }
 
 
+@router.get("/seekers/trials")
+def seeker_trials(user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "seeker")
+    return {"trials": _trials_for(db, seeker_id=user.id, viewer="seeker"), "label": "TEST MODE · no real money moves"}
+
+
+@router.get("/employers/trials")
+def employer_trials(user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "employer")
+    return {"trials": _trials_for(db, employer_id=user.id, viewer="employer"), "label": "TEST MODE · no real money moves"}
+
+
+@router.post("/trials/{trial_id}/accept")
+def trial_accept(trial_id: int, user: User = Depends(current_user), db: Session = Depends(_db)):
+    trial = _owned_trial(db, user, trial_id)
+    return _trial_act(db, trial, lambda: accept_trial(db, trial, user.id), user.role)
+
+
+@router.post("/trials/{trial_id}/fund")
+def trial_fund(trial_id: int, body: TrialFundIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "employer")
+    trial = _owned_trial(db, user, trial_id)
+    return _trial_act(db, trial, lambda: fund_and_start(db, trial, user.id, body.upi_ref), "employer")
+
+
+@router.post("/trials/{trial_id}/checkin")
+def trial_checkin(trial_id: int, user: User = Depends(current_user), db: Session = Depends(_db)):
+    trial = _owned_trial(db, user, trial_id)
+    return _trial_act(db, trial, lambda: trial_check_in(db, trial, user.role), user.role)
+
+
+@router.post("/trials/{trial_id}/advance")
+def trial_advance(trial_id: int, user: User = Depends(current_user), db: Session = Depends(_db)):
+    """Test-mode fast-forward so a demo can finish two trial days without waiting."""
+    trial = _owned_trial(db, user, trial_id)
+    payload = _trial_act(db, trial, lambda: advance_trial_day(db, trial), user.role)
+    payload["fast_forward"] = "TEST MODE"
+    return payload
+
+
+@router.post("/trials/{trial_id}/rate")
+def trial_rate(trial_id: int, body: TrialRateIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    trial = _owned_trial(db, user, trial_id)
+    return _trial_act(db, trial, lambda: rate_trial(db, trial, user.role, body.rating, body.comment), user.role)
+
+
+@router.post("/trials/{trial_id}/cancel")
+def trial_cancel(trial_id: int, body: TrialCancelIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    trial = _owned_trial(db, user, trial_id)
+    return _trial_act(db, trial, lambda: cancel_trial(db, trial, body.reason), user.role)
+
+
+@router.post("/trials/{trial_id}/no-show")
+def trial_noshow(trial_id: int, body: TrialNoShowIn, user: User = Depends(current_user), db: Session = Depends(_db)):
+    trial = _owned_trial(db, user, trial_id)
+    if body.by != user.role:
+        raise HTTPException(status_code=400, detail="You can only record your own no-show")
+    return _trial_act(db, trial, lambda: trial_no_show(db, trial, body.by), user.role)
+
+
+@router.get("/officials/sandbox")
+def officials_sandbox(user: User = Depends(current_user), db: Session = Depends(_db)):
+    require_role(user, "official")
+    from app.sandbox import sandbox_numbers
+
+    return sandbox_numbers(db)
+
+
 @router.get("/files/{name}")
 def download(name: str):
     safe = Path(name).name
@@ -685,6 +858,88 @@ def download(name: str):
     if not path.exists() or not path.is_file():
         raise HTTPException(status_code=404, detail="File not stored")
     return FileResponse(path)
+
+
+def _district_point(district_id: str) -> tuple[float, float]:
+    from app.catalog import DISTRICT_BY_ID
+
+    row = DISTRICT_BY_ID.get(district_id) or DISTRICT_BY_ID["thanjavur"]
+    return float(row["lat"]), float(row["lng"])
+
+
+def _place_or_profile(place_id: str, profile: EmployerProfile) -> tuple[float, float]:
+    if place_id:
+        place = PLACE_BY_ID.get(place_id)
+        if place is None:
+            raise HTTPException(status_code=400, detail="Unknown place")
+        return float(place["lat"]), float(place["lng"])
+    if has_pin(profile.lat, profile.lng):
+        return float(profile.lat), float(profile.lng)
+    return _district_point(profile.district_id)
+
+
+def _trial_brief(db: Session, match_id: int) -> dict | None:
+    trial = db.scalar(select(Trial).where(Trial.match_id == match_id))
+    if trial is None:
+        return None
+    return {
+        "id": trial.id,
+        "state": trial.state,
+        "days": trial.days,
+        "daily_wage": trial.daily_wage,
+        "payment_label": trial.payment_label,
+        "wage_status": trial.wage_status,
+    }
+
+
+def _owned_trial(db: Session, user: User, trial_id: int) -> Trial:
+    trial = db.get(Trial, trial_id)
+    if trial is None:
+        raise HTTPException(status_code=404, detail="Trial not found")
+    if user.role == "seeker" and trial.seeker_id != user.id:
+        raise HTTPException(status_code=403, detail="That trial belongs to someone else")
+    if user.role == "employer" and trial.employer_id != user.id:
+        raise HTTPException(status_code=403, detail="That trial is on another employer's job")
+    if user.role not in ("seeker", "employer"):
+        raise HTTPException(status_code=403, detail="Trials are for the seeker and the employer")
+    return trial
+
+
+def _trial_act(db: Session, trial: Trial, action, viewer: str) -> dict:
+    try:
+        action()
+        db.commit()
+        db.refresh(trial)
+    except TrialError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    job = db.get(Job, trial.job_id)
+    return {"trial": _trial_payload(db, trial, viewer, job), "label": "TEST MODE · no real money moves"}
+
+
+def _trials_for(db: Session, viewer: str, seeker_id: int | None = None, employer_id: int | None = None) -> list[dict]:
+    query = select(Trial)
+    if seeker_id is not None:
+        query = query.where(Trial.seeker_id == seeker_id)
+    if employer_id is not None:
+        query = query.where(Trial.employer_id == employer_id)
+    rows = []
+    for trial in db.scalars(query.order_by(Trial.id.desc())).all():
+        job = db.get(Job, trial.job_id)
+        rows.append(_trial_payload(db, trial, viewer, job))
+    return rows
+
+
+def _trial_payload(db: Session, trial: Trial, viewer: str, job: Job | None) -> dict:
+    if viewer == "seeker":
+        employer = db.get(User, trial.employer_id)
+        counterpart = employer.name if employer else ""
+    else:
+        seeker = db.get(User, trial.seeker_id)
+        match = db.get(Match, trial.match_id)
+        revealed = bool(match and match.status in {"accepted", "hired"})
+        counterpart = seeker.name if seeker and revealed else f"KS-{trial.seeker_id:04d}"
+    return trial_view(trial, viewer, job_title=job.title if job else "", counterpart=counterpart)
 
 
 def _as_bool(value: str | bool) -> bool:

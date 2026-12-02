@@ -22,6 +22,7 @@ export default function EmployerHome() {
 
   const nav = [
     { href: "/employer", label: t("jobs") },
+    { href: "/employer/trials", label: t("trials") },
     { href: "/employer/verify", label: t("trust") },
     { href: "/employer/jobs/new", label: t("postJob") },
     { href: "/employer/hires", label: t("hires") },

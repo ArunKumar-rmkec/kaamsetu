@@ -12,6 +12,7 @@ import { Suspense, useState } from "react";
 
 const DEMOS = [
   { role: "seeker", phone: "9840011101", name: "Priya Selvam", company: "" },
+  { role: "seeker", phone: "9840011104", name: "Kavya Ramasamy", company: "" },
   { role: "employer", phone: "9840022202", name: "Annamalai", company: "Annamalai Textiles" },
   { role: "official", phone: "9840033303", name: "District Employment Desk", company: "" },
 ];
@@ -25,7 +26,7 @@ function LoginForm() {
   const [phone, setPhone] = useState(demo.phone);
   const [name, setName] = useState(demo.name);
   const [company, setCompany] = useState(demo.company);
-  const [district, setDistrict] = useState("coimbatore");
+  const [district, setDistrict] = useState("thanjavur");
   const [otp, setOtp] = useState("123456");
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
@@ -62,7 +63,23 @@ function LoginForm() {
       </div>
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-green">{t("simulated")}</p>
       <h1 className="mt-2 font-display text-4xl">{role === "seeker" ? t("seeker") : role === "employer" ? t("employer") : t("official")}</h1>
-      <p className="mt-2 text-sm text-ink/70">No SMS leaves this machine. The mock code is {meta?.otp_hint ?? "123456"}.</p>
+      <p className="mt-2 text-sm text-ink/70">OTP: demo code, no SMS. The mock code is {meta?.otp_hint ?? "123456"}. Population is a SIMULATED Thanjavur district.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {DEMOS.filter((item) => item.role === role).map((item) => (
+          <button
+            key={item.phone}
+            type="button"
+            className="rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold"
+            onClick={() => {
+              setPhone(item.phone);
+              setName(item.name);
+              setCompany(item.company);
+            }}
+          >
+            {item.name} · {item.phone}
+          </button>
+        ))}
+      </div>
       <div className="mt-5 space-y-3">
         <div>
           <Label>{t("phone")}</Label>
