@@ -67,6 +67,14 @@ def approved(db: Session, user_id: int) -> bool:
     return row is not None
 
 
+def clear_approved(db: Session, user_id: int) -> None:
+    """Drop the badge when DigiLocker consent is withdrawn. The review row stays."""
+    rows = db.scalars(select(PoliceReview).where(PoliceReview.user_id == user_id, PoliceReview.status == APPROVED)).all()
+    for row in rows:
+        row.status = "withdrawn"
+        row.updated_at = utcnow()
+
+
 def public_row(row: PoliceReview, name: str = "") -> dict:
     return {
         "id": row.id,

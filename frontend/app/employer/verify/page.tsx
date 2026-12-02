@@ -137,6 +137,7 @@ export default function VerifyPage() {
       </label>
       {tier === 0 ? (
         <div className="mt-3 space-y-3">
+          <p className="text-xs font-semibold text-clay">API Setu SIMULATED</p>
           <Label>{t("whoVouches")}</Label>
           <select className="h-12 w-full rounded-2xl border border-line bg-card px-3" value={anchorId} onChange={(event) => setAnchorId(Number(event.target.value))}>
             {anchors.map((item) => (

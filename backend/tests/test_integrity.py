@@ -254,6 +254,23 @@ def test_masked_kyc_stores_no_full_aadhaar_and_withdrawal_clears_it():
     assert db.scalar(select(KycConsent).where(KycConsent.action == "withdraw")) is not None
 
 
+def test_kyc_withdraw_removes_the_police_verified_badge():
+    from app.integrity.police import approved, request_review, review
+
+    db = _session()
+    ids = _pair(db)
+    row = request_review(db, ids["seeker_user"], "SIMULATED certificate reference")
+    review(db, ids["official"], row.id, "approved", "Desk looked at the note.")
+    assert approved(db, ids["seeker_user"].id) is True
+    start_kyc(db, ids["seeker_user"], ids["seeker"], True, 2007)
+    cleared = withdraw_kyc(db, ids["seeker_user"], ids["seeker"])
+    assert cleared["masked_aadhaar"] == ""
+    assert cleared["verified"] is False
+    assert approved(db, ids["seeker_user"].id) is False
+    assert row.status == "withdrawn"
+    assert db.scalar(select(KycConsent).where(KycConsent.action == "withdraw")) is not None
+
+
 def test_fairness_v2_counts_rows_and_leaves_missing_sources_empty():
     db = _session()
     ids = _pair(db)

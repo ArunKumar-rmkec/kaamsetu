@@ -12,6 +12,7 @@ import re
 
 from sqlalchemy.orm import Session
 
+from app.integrity.police import clear_approved
 from app.models import AuditLog, KycConsent, SeekerProfile, User
 
 LABEL = "Simulated DigiLocker"
@@ -110,6 +111,7 @@ def withdraw_kyc(db: Session, user: User, profile: SeekerProfile) -> dict:
     profile.kyc_txn = ""
     profile.kyc_provider = ""
     _drop_badge(profile, "id_verified")
+    clear_approved(db, user.id)
     db.add(KycConsent(user_id=user.id, action="withdraw", purpose=PURPOSE, version=VERSION))
     db.add(AuditLog(actor_id=user.id, action="kyc_withdraw", entity="seeker", entity_id=user.id, detail=LABEL))
     db.flush()
