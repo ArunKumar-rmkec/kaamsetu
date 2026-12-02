@@ -1,6 +1,6 @@
 # KaamSetu v2 progress
 
-Rings, paid trial days, the shop tier ladder, and the voucher log are on main. This step adds integrity checks, a simulated DigiLocker flow, and fairness dashboard v2. Voice, WhatsApp, and IVR are not in this build.
+Rings, paid trial days, the shop tier ladder, the voucher log, integrity checks, a simulated DigiLocker flow, and fairness dashboard v2 are on main. This step adds the voice, chat, and keypad channels.
 
 ## Done
 
@@ -29,11 +29,11 @@ Rings, paid trial days, the shop tier ladder, and the voucher log are on main. T
 - Rating weight: low employer trust (score under 55) and a new seeker (Skill RD still at least 300) or a flagged seeker account count at half weight. A new and flagged seeker is 0.25. A conflict is 0. Weekly checkpoints use the same rule.
 - Report button on a listing, an employer, and a seeker. The district desk can filter the queue and mark a row reviewed or actioned with a note. Each step is an audit row.
 - Masked Aadhaar is a Simulated DigiLocker flow. Consent is logged. Stored fields are the mask `XXXX-XXXX-1234`, the name, and the year of birth. There is no full Aadhaar column. A verified seeker gets a badge. Withdrawal deletes it.
-- Fairness dashboard v2 on `/officials` counts ring coverage, fresher share of matches and hires, exposure Gini, trial outcomes, the integrity queue, and employer tier counts from the `tier` column. Reach-out consent is counted only when those rows exist. This database has none, so the panel says so and does not invent a rate.
+- Fairness dashboard v2 on `/officials` counts ring coverage, fresher share of matches and hires, exposure Gini, trial outcomes, the integrity queue, and employer tier counts from the `tier` column. Reach-out consent is counted from `reach_calls` when that table has rows. An empty table shows no rate.
 
 ## Not built
 
-Voice, telephony, WhatsApp, missed-call IVR, LangGraph, a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app.
+LangGraph and a public hosted URL. Postgres, PostGIS, and pgvector are a pilot design only. They are not in the running app. Live Twilio, Exotel, WhatsApp, and Bhashini calls are thin adapters and were not verified against those services. With no keys, the browser is the phone.
 
 The Police Verified badge is in. A seeker or an employer leaves a short note. The desk approves or rejects it. The badge is shown on the profile and on cards. Matching does not read it. Label: Simulated. There is no police API.
 
@@ -49,3 +49,11 @@ docker compose up
 Web http://127.0.0.1:4317 · API http://127.0.0.1:8421/api/health
 
 OTP `123456`. Kavya `9840011104` is the fresher. Annamalai `9840022202` is Tier 2. The desk is `9840033303`. A new shop uses `/employer/verify`.
+
+## Voice, chat, and IVR
+
+A separate module (`backend/app/channels/`) adds three registry agents: `reach_out`, `local_chat`, `ivr_menu`. LangGraph is not used. With no keys, the browser is the phone and the chat window: labels are Simulated call, Simulated WhatsApp, and Simulated IVR. Tamil and English text are on the screen. Browser speech speaks when it can. Rule-based extraction answers when `OPENAI_API_KEY` is empty.
+
+An application is written only after a consent row. Reach-out key 1 and IVR key 3 apply to a match the allocator already made. Any other Reach-out key declines. The desk cue is `/officials/reach`. The call simulator is `/channels/call`. Talk is `/seeker/chat`. The WhatsApp-shaped thread is `/seeker/whatsapp`. The keypad is `/channels/ivr`. Employer rows are `/employer/applications`.
+
+Automatic calls wait `KAAMSETU_LONG_WAIT_DAYS` (90), skip 21:00–08:00 Asia/Kolkata, and cap at one call per seeker per seven days. The cue button can skip those three rules and says so on the call. Kavya and Priya are not selected. Details are in `docs/AGENTS.md` and `docs/ADMIN_SETTINGS.md`.

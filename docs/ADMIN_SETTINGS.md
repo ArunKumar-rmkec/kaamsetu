@@ -17,7 +17,7 @@ Health: http://127.0.0.1:8421/api/health
 
 ## Environment variables
 
-None of these are secrets in the repo. Defaults are in `backend/app/config.py`.
+None of these are secrets in the repo. Defaults are in `backend/app/config.py`. The voice adapters read the environment directly. The running choice is `GET /api/channels/status`.
 
 | Variable | Default | What it changes |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ None of these are secrets in the repo. Defaults are in `backend/app/config.py`.
 | `KAAMSETU_WEB_PORT` | `4317` | Web port, read by `dev.sh`. |
 | `KAAMSETU_CORS_ORIGINS` | `*` | Browser origins allowed to call the API. Use a comma-separated list for a public HTTPS host. `*` does not send cookies. Login uses a bearer token. |
 | `KAAMSETU_HOST` | `0.0.0.0` | Documented host. `dev.sh` binds uvicorn itself. |
-| `OPENAI_API_KEY` | empty | Optional. Empty means every screen uses the deterministic fallback. The model only extracts or phrases. |
+| `OPENAI_API_KEY` | empty | Optional. Empty means every screen uses the deterministic fallback. The model only extracts or phrases. It does not score, allocate, or apply. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Only used when a key is set. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Text model. |
 | `OPENAI_VISION_MODEL` | same as `OPENAI_MODEL` | Workplace-video tags. Without a key, tags are the mock file. |
@@ -40,8 +40,29 @@ None of these are secrets in the repo. Defaults are in `backend/app/config.py`.
 | `KAAMSETU_GLICKO_C` | `30` | Skill RD growth per idle week. |
 | `KAAMSETU_GLICKO_RD_MAX` | `350` | Skill RD cap. |
 | `KAAMSETU_TRUST_DECAY` | `0.15` | Weekly decay of Employer Trust toward its prior. |
+| `KAAMSETU_LONG_WAIT_DAYS` | `90` | Days since registration, with no active hire, before an automatic Reach-out call. |
+| `KAAMSETU_REACH_SCAN_LIMIT` | `5` | Maximum automatic calls one scan places. |
+| `KAAMSETU_PUBLIC_URL` | empty | Public `https` origin for a live dial's keypad webhook. Without it the live dial is skipped and the browser simulator opens. |
+| `KAAMSETU_TELEPHONY_WEBHOOK_SECRET` | empty | Shared secret on the Twilio and Exotel webhook URL. Empty: those webhooks stay off (403). The browser keypad does not need this. |
+| `TWILIO_ACCOUNT_SID` | empty | All three Twilio variables are required before a live dial is attempted. |
+| `TWILIO_AUTH_TOKEN` | empty | Twilio auth token. |
+| `TWILIO_FROM` | empty | Twilio caller id. |
+| `EXOTEL_API_KEY` | empty | All four Exotel variables are required. Used only when Twilio is not set. |
+| `EXOTEL_API_TOKEN` | empty | Exotel token. |
+| `EXOTEL_SID` | empty | Exotel account sid. |
+| `EXOTEL_FROM` | empty | Exotel caller id. |
+| `WHATSAPP_TOKEN` | empty | WhatsApp Cloud API token. `WHATSAPP_CLOUD_TOKEN` is an alias. |
+| `WHATSAPP_PHONE_NUMBER_ID` | empty | Both this and the token are required before a Graph API send. |
+| `WHATSAPP_VERIFY_TOKEN` | empty | Only for `GET /api/channels/whatsapp/webhook`. Empty: that route is off. |
+| `BHASHINI_API_KEY` | empty | Also read from `BHASHINI_UDYAT_API_KEY`. The key alone does not call Bhashini. |
+| `BHASHINI_USER_ID` | empty | Sent as the `userID` header when a pipeline URL is set. |
+| `BHASHINI_PIPELINE_URL` | empty | Full inference URL. |
 
-Do not put API keys in the repo. Set them in the shell or the host's environment.
+Do not put API keys in the repo. Set them in the shell or the host's environment. Restart the API after a change.
+
+The live Twilio, Exotel, and WhatsApp clients are thin HTTP calls. They were not verified against a live account. A failed dial or send falls back to the browser, labelled Simulated call or Simulated WhatsApp. Inbound WhatsApp messages are not delivered into the agent. Quiet hours for automatic calls are 21:00–08:00 Asia/Kolkata. A seeker is not called again within seven days unless the desk cue sets `force`.
+
+When both a Bhashini key and a pipeline URL are set, a reply triggers one best-effort text-to-speech POST. The JSON body is a guess at the ULCA pipeline shape and was not verified against Bhashini. The screen still uses browser speech.
 
 ## Seed
 

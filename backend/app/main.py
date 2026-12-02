@@ -5,10 +5,12 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.channels.models  # noqa: F401  — register voice, chat, and IVR tables
 from app.config import CORS_ORIGINS
 from app.db import engine
 from app.models import Base
 from app.routers.api import router
+from app.routers.channels import router as channels_router
 from app.routers.integrity_api import router as integrity_router
 
 app = FastAPI(title="KaamSetu", version="0.2.0")
@@ -29,3 +31,4 @@ def _startup() -> None:
     Base.metadata.create_all(engine)
 app.include_router(router)
 app.include_router(integrity_router)
+app.include_router(channels_router)

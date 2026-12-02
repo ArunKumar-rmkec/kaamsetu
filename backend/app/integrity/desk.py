@@ -9,7 +9,7 @@ from app.models import Base, EmployerProfile, Hire, IntegrityReport, Match, Rela
 from app.scoring.metrics import gini
 
 TIER_COLUMNS = ("verification_tier", "employer_tier", "tier")
-REACH_TABLES = ("reach_outs", "reachout_calls", "voice_calls", "calls")
+REACH_TABLES = ("reach_calls", "reach_outs", "reachout_calls", "voice_calls", "calls")
 
 
 def fairness_v2(db: Session) -> dict:
@@ -96,7 +96,7 @@ def reach_out_block(db: Session) -> dict:
     if table is None:
         return _empty_reach()
     columns = {col.name for col in table.columns}
-    consent_col = next((name for name in ("consented", "consent", "pressed_1", "outcome") if name in columns), None)
+    consent_col = next((name for name in ("consented", "consent", "pressed_1", "outcome", "status") if name in columns), None)
     rows = db.execute(select(table)).all()
     calls = len(rows)
     if consent_col is None or calls == 0:

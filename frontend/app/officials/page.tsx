@@ -5,6 +5,7 @@ import { FairnessV2 } from "@/components/FairnessV2";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/i18n";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Overview = {
@@ -140,6 +141,9 @@ export default function OfficialsPage() {
             </Button>
             <Button variant="clay" disabled={!!busy} onClick={resetDemo}>
               {busy === "reset" ? "…" : t("resetDemo")}
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/officials/reach">Reach-out</Link>
             </Button>
           </div>
           <p className="mt-2 text-xs font-semibold text-clay">SIMULATED · reset rebuilds the synthetic Thanjavur seed. Demo database only.</p>

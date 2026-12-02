@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export default function EmployerHome() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [me, setMe] = useState<EmployerMe | null>(null);
   const [error, setError] = useState("");
 
@@ -23,6 +23,7 @@ export default function EmployerHome() {
 
   const nav = [
     { href: "/employer", label: t("jobs") },
+    { href: "/employer/applications", label: lang === "ta" ? "விண்ணப்பங்கள்" : "Applications" },
     { href: "/employer/trials", label: t("trials") },
     { href: "/employer/verify", label: t("trust") },
     { href: "/employer/jobs/new", label: t("postJob") },

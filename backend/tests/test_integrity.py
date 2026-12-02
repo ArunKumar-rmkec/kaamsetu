@@ -307,7 +307,6 @@ def test_fairness_v2_counts_rows_and_leaves_missing_sources_empty():
     assert snap["tiers"]["present"] is True
     assert snap["tiers"]["rows"][0]["tier"] == "0"
     assert snap["tiers"]["rows"][0]["count"] == 1
-    assert snap["reach_out"]["present"] is False
     assert snap["reach_out"]["rate"] is None
     assert snap["reach_out"]["calls"] == 0
     assert snap["trials"]["by_state"]["rated"] == 1

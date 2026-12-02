@@ -27,6 +27,8 @@ from app.catalog import PLACES, TAXONOMY
 from app.scoring.geo import haversine_km
 from app.config import UPLOAD_DIR
 from app.db import SessionLocal, engine
+import app.channels.models  # noqa: F401  — voice, chat, and IVR tables share this metadata
+
 from app.models import (
     Anchor,
     AssessmentAnswer,
